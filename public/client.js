@@ -114,7 +114,9 @@ const L = {
   u: 30, targetsFor: null, pending: null, slamArmed: false, sent: false, myFrom: null,
   holdReveal: false, scoreOverride: null, animating: false, dragging: false, dirtyHand: false,
   deadline: 0, nextAt: 0, lastTick: -1, chatOpen: false, unread: 0, turnNotified: false, hinted: 0,
+  order: [], flip: new Set(), manual: false, rotateMode: false,
 };
+if (!['numero', 'puntos', 'dobles'].includes(PREFS.sortMode)) PREFS.sortMode = 'numero';
 
 const boardEl = $('#board'), tableEl = $('#table'), feltEl = $('#felt');
 const seatEls = [];
@@ -288,7 +290,8 @@ function buildSeats() {
   POS.forEach((name, pos) => {
     const s = document.createElement('div');
     s.className = `seat ${name}`;
-    s.innerHTML = `<div class="tag"><div class="avatar"></div><div class="who"><div class="pname"></div><div class="pteam"></div></div></div><div class="${pos === 0 ? 'hand' : 'backs'}"></div><div class="bubble"></div>`;
+    s.innerHTML = `<div class="tag"><div class="avatar"></div><div class="who"><div class="pname"></div><div class="pteam"></div></div></div><div class="rack"><div class="${pos === 0 ? 'hand' : 'backs'}"></div></div><div class="bubble"></div>` +
+      (pos === 0 ? `<div class="handtools" hidden><button id="btnSort" class="ht" title="Ordenar tus fichas">Por número</button><button id="btnRotate" class="ht" title="Modo girar: toca una ficha para voltearla (también con clic derecho)">↻ Girar</button></div>` : '');
     feltEl.appendChild(s);
     seatEls[pos] = { seat: s, backs: s.querySelector('.backs'), bubble: s.querySelector('.bubble'), avatar: s.querySelector('.avatar'), pname: s.querySelector('.pname'), pteam: s.querySelector('.pteam'), tag: s.querySelector('.tag') };
   });
@@ -337,20 +340,88 @@ function renderMyHand() {
     return;
   }
   const act = canAct(), ok = new Set(act ? V.moves.map(m => m.id) : []);
-  for (const t of V.hand) {
+  for (const t of orderedHand()) {
     const w = document.createElement('div');
     w.className = 'htile';
-    w.appendChild(makeTileEl(t.a, t.b));
+    const flipped = L.flip.has(t.id);
+    w.appendChild(flipped ? makeTileEl(t.b, t.a) : makeTileEl(t.a, t.b));
     w.insertAdjacentHTML('beforeend', '<div class="charge"><i></i></div>');
     w._tile = t;
-    if (act) {
-      if (ok.has(t.id)) { w.classList.add('playable'); bindTile(w, t); } else w.classList.add('dim');
-    }
+    const playable = act && ok.has(t.id);
+    if (act) w.classList.add(playable ? 'playable' : 'dim');
+    if (L.rotateMode) w.classList.add('rotating');
+    bindTile(w, t, playable);
     if (L.pending && L.pending.t.id === t.id) w.classList.add('selected');
     handEl.appendChild(w);
   }
 }
 const handElFor = id => [...handEl.children].find(x => x._tile && x._tile.id === id);
+
+/* ---------- Organizar la mano: orden propio, ordenar automático y girar fichas ---------- */
+const SORTS = { numero: 'Por número', puntos: 'Por puntos', dobles: 'Dobles primero' };
+function sortTiles(h, mode) {
+  const byNum = (x, y) => (y.a - x.a) || (y.b - x.b);
+  const s = h.slice();
+  if (mode === 'puntos') s.sort((x, y) => (Rules.pips(y) - Rules.pips(x)) || byNum(x, y));
+  else if (mode === 'dobles') s.sort((x, y) => (Rules.isDouble(y) - Rules.isDouble(x)) || (Rules.pips(y) - Rules.pips(x)) || byNum(x, y));
+  else s.sort(byNum);
+  return s;
+}
+function orderedHand() {
+  const map = new Map(V.hand.map(t => [t.id, t]));
+  L.order = L.order.filter(id => map.has(id));
+  for (const t of sortTiles(V.hand, PREFS.sortMode)) if (!L.order.includes(t.id)) L.order.push(t.id);
+  return L.order.map(id => map.get(id));
+}
+/* Vuelve a dibujar la mano animando cada ficha desde donde estaba (técnica FLIP). */
+function renderMyHandAnimated() {
+  const before = new Map([...handEl.children].filter(x => x._tile).map(x => [x._tile.id, x.getBoundingClientRect()]));
+  renderMyHand();
+  for (const el of handEl.children) {
+    const b = el._tile && before.get(el._tile.id);
+    if (!b) continue;
+    const a = el.getBoundingClientRect();
+    const dx = b.left - a.left, dy = b.top - a.top;
+    if (Math.abs(dx) + Math.abs(dy) > 1) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  }
+}
+function setSort(mode) {
+  PREFS.sortMode = mode; savePrefs();
+  L.manual = false;
+  if (V && V.hand) L.order = sortTiles(V.hand, mode).map(t => t.id);
+  updateHandTools();
+  renderMyHandAnimated();
+  Snd.clack(0.3);
+}
+function flipTile(id) {
+  if (L.flip.has(id)) L.flip.delete(id); else L.flip.add(id);
+  renderMyHand();
+  const el = handElFor(id);
+  if (el) el.firstElementChild.animate([{ transform: 'rotate(-180deg) scale(.9)' }, { transform: 'rotate(0deg) scale(1)' }], { duration: 280, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+  Snd.clack(0.25);
+}
+function updateHandTools() {
+  const s = $('#btnSort');
+  if (!s) return;
+  s.textContent = L.manual ? 'Mi orden' : SORTS[PREFS.sortMode];
+  $('#btnRotate').classList.toggle('on', L.rotateMode);
+  $('.handtools').hidden = !(V && V.phase !== 'lobby' && seated());
+}
+/* Índice donde caería la ficha si se suelta en la mano */
+function dropIndex(x, dragged) {
+  const others = [...handEl.children].filter(c => c !== dragged && c._tile);
+  return others.filter(c => { const r = c.getBoundingClientRect(); return r.left + r.width / 2 < x; }).length;
+}
+function overHand(x, y) {
+  const r = handEl.getBoundingClientRect();
+  return y > r.top - 70 && y < r.bottom + 40 && x > r.left - 60 && x < r.right + 60;
+}
+function showGap(idx, dragged) {
+  const others = [...handEl.children].filter(c => c !== dragged && c._tile);
+  others.forEach((c, i) => c.classList.toggle('gap-before', i === idx));
+  handEl.classList.toggle('gap-end', idx >= others.length);
+}
+function clearGap() { [...handEl.children].forEach(c => c.classList.remove('gap-before')); handEl.classList.remove('gap-end'); }
 
 function updateHeader(bump) {
   if (!V) return;
@@ -421,17 +492,25 @@ function rectFr(el) {
   return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, size: Math.min(r.width, r.height * 0.5) };
 }
 
-function bindTile(w, t) {
+/* Cada ficha de la mano:
+   - Arrastrar a una punta resaltada: la juegas (rápido = la tiras duro).
+   - Arrastrar dentro de la mano: la cambias de lugar.
+   - Clic: si es tu turno y entra, la juegas (mantén presionado para cargar el golpe).
+     Si no es tu turno, no entra, o está activo "Girar": la giras.
+   - Clic derecho: la giras siempre. */
+function bindTile(w, t, playable) {
+  w.addEventListener('contextmenu', e => { e.preventDefault(); if (!L.sent) flipTile(t.id); });
   w.addEventListener('pointerdown', e => {
-    if (!canAct() || (e.button !== undefined && e.button !== 0)) return;
+    if (L.sent || (e.button !== undefined && e.button !== 0)) return;
+    const canPlay = playable && canAct() && !L.rotateMode;
     e.preventDefault();
     w.setPointerCapture(e.pointerId);
     if (L.pending && L.pending.t.id !== t.id) clearPending();
     const st = { x0: e.clientX, y0: e.clientY, t0: performance.now(), drag: false, samples: [], charge: 0, raf: 0, ticked: 0 };
-    showTargets(t);
+    if (canPlay) showTargets(t);
 
     const tick = () => {
-      if (st.drag) return;
+      if (st.drag || !canPlay) return;
       st.charge = clamp((performance.now() - st.t0 - 150) / 850, 0, 1);
       if (st.charge > 0) {
         w.classList.add('charging');
@@ -457,7 +536,9 @@ function bindTile(w, t) {
       }
       if (st.drag) {
         w.style.transform = `translate(${dx}px,${dy}px) scale(1.1) rotate(${clamp(dx / 25, -12, 12)}deg)`;
-        highlightNearest(ev.clientX, ev.clientY);
+        if (canPlay) highlightNearest(ev.clientX, ev.clientY);
+        if (overHand(ev.clientX, ev.clientY) && !(canPlay && nearestTarget(ev.clientX, ev.clientY))) showGap(dropIndex(ev.clientX, w), w);
+        else clearGap();
       }
     };
 
@@ -468,19 +549,30 @@ function bindTile(w, t) {
       w.removeEventListener('pointercancel', up);
       w.classList.remove('charging', 'charged');
       L.dragging = false;
-      if (!canAct()) { if (L.dirtyHand) { L.dirtyHand = false; renderMyHand(); } return; }
+      clearGap();
+      const stillPlay = canPlay && canAct();
       if (st.drag) {
-        const tg = ev.type === 'pointerup' && nearestTarget(ev.clientX, ev.clientY);
+        const tg = stillPlay && ev.type === 'pointerup' && nearestTarget(ev.clientX, ev.clientY);
         const s = st.samples;
         let v = 0;
         if (s.length > 1) { const a = s[0], b = s[s.length - 1]; v = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, b.t - a.t); }
-        if (tg) commit(t, tg.dataset.side, L.slamArmed ? 1 : v > 1.3 ? Math.min(1, 0.5 + v / 5) : 0, w);
-        else {
-          w.classList.remove('dragging');
-          w.style.transform = '';
-          hideTargets();
-          if (L.dirtyHand) { L.dirtyHand = false; renderMyHand(); }
+        if (tg) return commit(t, tg.dataset.side, L.slamArmed ? 1 : v > 1.3 ? Math.min(1, 0.5 + v / 5) : 0, w);
+        hideTargets();
+        if (ev.type === 'pointerup' && overHand(ev.clientX, ev.clientY)) {
+          // reordenar: la ficha va al hueco donde se soltó
+          const idx = dropIndex(ev.clientX, w);
+          const ids = [...handEl.children].filter(c => c !== w && c._tile).map(c => c._tile.id);
+          ids.splice(idx, 0, t.id);
+          L.order = ids;
+          L.manual = true;
+          updateHandTools();
+          Snd.clack(0.3);
         }
+        L.dirtyHand = false;
+        renderMyHandAnimated();
+      } else if (!stillPlay) {
+        if (L.dirtyHand) { L.dirtyHand = false; renderMyHand(); }
+        flipTile(t.id);
       } else {
         const power = L.slamArmed ? Math.max(0.9, st.charge) : (st.charge >= 0.3 ? st.charge : 0);
         const sides = movesFor(t);
@@ -637,6 +729,35 @@ function impactFx(x, y, p, self) {
   ], { duration: 950, easing: 'ease-out' }).finished.then(() => pw.remove());
 }
 
+/* Se revuelven las 28 fichas boca abajo en el centro de la mesa, como en la vida real. */
+async function shuffleAnim() {
+  const box = document.createElement('div');
+  box.className = 'shuffle';
+  feltEl.appendChild(box);
+  const R = Math.min(feltEl.clientWidth, feltEl.clientHeight) * 0.16;
+  const els = [];
+  for (let i = 0; i < 28; i++) {
+    const el = makeBack(Math.random() < 0.5);
+    el.style.left = rand(-R, R) + 'px';
+    el.style.top = rand(-R * 0.6, R * 0.6) + 'px';
+    box.appendChild(el);
+    els.push(el);
+  }
+  Snd.shuffle();
+  els.forEach(el => {
+    const pts = [0, 1, 2, 3].map(() => `translate(${rand(-R, R)}px,${rand(-R * 0.6, R * 0.6)}px) rotate(${rand(-360, 360)}deg)`);
+    el.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 0 }, { transform: pts[0], opacity: 1, offset: 0.15 }, { transform: pts[1] }, { transform: pts[2] }, { transform: pts[3] }],
+      { duration: 1300, easing: 'ease-in-out', fill: 'forwards' });
+  });
+  await sleep(1300);
+  els.forEach(el => {
+    const l = parseFloat(el.style.left), t = parseFloat(el.style.top);
+    el.animate([{ transform: getComputedStyle(el).transform }, { transform: `translate(${-l}px,${-t}px) rotate(${rand(-8, 8)}deg)` }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+  });
+  await sleep(300);
+  box.remove();
+}
+
 /* Reparto animado en el mismo orden que el servidor: una a una dando vueltas, o de 7 en 7. */
 function dealAnim(mode = 'una', first = 0) {
   const fr = feltEl.getBoundingClientRect(), cx = fr.left + fr.width / 2, cy = fr.top + fr.height / 2;
@@ -733,7 +854,8 @@ async function animatePlay(act) {
   const el = tileEls.get(t.id);
   if (!el) return;
   const pl = el._pl;
-  let rs = -pl.r + (pl.top !== t.a ? 180 : 0) + (fr.sideways ? 90 : 0);
+  const topInHand = mine && L.flip.has(t.id) ? t.b : t.a;
+  let rs = -pl.r + (pl.top !== topInHand ? 180 : 0) + (fr.sideways ? 90 : 0);
   rs = ((rs + 180) % 360 + 360) % 360 - 180;
   const s = V.seats[act.seat];
   if (!mine && act.slam > 0) bubble(pos, pick(PHRASES.slam), true);
@@ -796,14 +918,20 @@ async function applyState(st, fast) {
   updateHeader();
   renderSeats();
 
-  if (isNew && act.type === 'deal') { closeModal('#resultModal'); clearBoard(); L.turnNotified = false; }
+  if (isNew && act.type === 'deal') {
+    closeModal('#resultModal'); clearBoard(); L.turnNotified = false;
+    L.order = []; L.flip.clear(); L.manual = false;
+  }
+  updateHandTools();
 
   if (animate && act.type === 'deal') {
     L.animating = true;
     if (act.sorteo) { renderHands(); handEl.innerHTML = ''; seatEls.forEach(s => s.backs && (s.backs.innerHTML = '')); await showLots(act.sorteo); }
-    renderHands(); renderBoard(); Snd.shuffle();
+    toast('Revolviendo las fichas…', 1500);
+    await shuffleAnim();
+    renderHands(); renderBoard();
     dealAnim(act.mode, act.first);
-    await sleep(1700);
+    await sleep(1650);
     L.animating = false;
     const m = V.mano, who = m === mySeat() ? 'Sales tú' : `Sale ${V.seats[m].name}`;
     toast(V.mustSixSix ? `${who} con la cochina (doble seis)` : `${who} · ${act.mode === 'siete' ? 'reparto de 7 en 7' : 'reparto una a una'}`);
@@ -888,38 +1016,46 @@ function showResult(st) {
   const tcls = r.team === null ? 'none' : 't' + (seated() ? (r.team === myTeam() ? 0 : 1) : r.team);
   body.innerHTML = `<h2></h2><p class="rsub"></p>
     <div class="pts ${tcls}">${r.team === null ? 'Sin puntos' : '+' + r.pts}</div>
-    ${r.bonus ? `<div class="bonus">Incluye +${r.bonus} de capicúa</div>` : ''}
-    <div class="count-detail"></div>
-    <div class="plist"></div>
+    <div class="rule-line"></div>
+    <div class="tcards"></div>
     <div class="scoreline"><span class="t0"></span><span>·</span><span class="t1"></span></div>`;
   body.querySelector('h2').textContent = title;
   body.querySelector('.rsub').textContent = sub;
   const mt = myTeam();
   body.querySelector('.scoreline .t0').textContent = `${teamLabel(mt)} ${st.scores[mt]}`;
   body.querySelector('.scoreline .t1').textContent = `${teamLabel(1 - mt)} ${st.scores[1 - mt]}`;
-  // Detalle del conteo según la regla venezolana
-  const cd = body.querySelector('.count-detail');
-  const pairSum = team => `${name(team)} ${r.totals[team]} + ${name(team + 2)} ${r.totals[team + 2]} = ${r.pairTotals[team]}`;
-  const lines = r.type === 'domino'
-    ? [`Se cuentan las fichas de los rivales (lo del compañero no cuenta): ${pairSum(1 - r.team)}`]
-    : [`Trancó ${name(r.blocker)}. Cada pareja suma sus puntos:`, `${teamLabel(0)}: ${pairSum(0)}`, `${teamLabel(1)}: ${pairSum(1)}`,
-      r.team === null ? 'Suman igual: nadie anota.' : `Gana ${teamLabel(r.team)} por sumar menos y anota los ${r.pts} de la otra pareja.`];
-  cd.replaceChildren(...lines.flatMap((l, i) => (i ? [document.createElement('br'), l] : [l])));
-  const list = body.querySelector('.plist');
-  for (let s = 0; s < 4; s++) {
-    const row = document.createElement('div');
-    const nocount = r.type === 'domino' && Rules.teamOf(s) === r.team;
-    row.className = `prow team${s % 2}` + (r.team !== null && s === r.winner ? ' win' : '') + (nocount && s !== r.winner ? ' nocount' : '');
-    row.innerHTML = `<div class="avatar"></div><div class="nm"></div><div class="tiles"></div><div class="sum">${r.totals[s]}</div>`;
-    row.querySelector('.avatar').textContent = s === mySeat() ? 'TÚ' : initials(st.seats[s] && st.seats[s].name);
-    row.querySelector('.nm').textContent = name(s);
-    if (nocount && s !== r.winner) row.querySelector('.nm').insertAdjacentHTML('beforeend', '<span class="tag-nc">no cuenta</span>');
-    const tl = row.querySelector('.tiles');
-    const hand = st.reveal ? st.reveal[s] : [];
-    if (!hand.length) tl.innerHTML = '<i style="opacity:.6">sin fichas</i>';
-    for (const t of hand) tl.appendChild(makeTileEl(t.a, t.b));
-    list.appendChild(row);
+  body.querySelector('.rule-line').textContent = r.type === 'domino'
+    ? 'Dominó: la pareja ganadora se anota lo que suman las fichas de la pareja rival. Lo que le quede al compañero del que dominó no cuenta.'
+    : `Tranque${r.blocker >= 0 ? ` (lo cerró ${name(r.blocker)})` : ''}: cada pareja suma sus fichas. La que suma menos gana y se anota lo de la otra.${r.team === null ? ' Sumaron igual: nadie anota.' : ''}`;
+
+  // Una tarjeta por pareja (primero la mía), con sus dos jugadores y el subtotal de la pareja
+  const cards = body.querySelector('.tcards');
+  for (const team of [mt, 1 - mt]) {
+    const won = r.team === team, scored = r.team !== null && r.team !== team;
+    const card = document.createElement('div');
+    card.className = `tcard t${team === mt ? 0 : 1}` + (won ? ' won' : '') + (scored ? ' scored' : '');
+    const badge = won ? (r.type === 'domino' ? 'GANÓ · no se cuenta' : 'GANÓ · sumó menos') : scored ? `SE ANOTA → +${r.pairTotals[team]}` : '';
+    card.innerHTML = `<div class="th"><b></b><span class="badge2"></span></div><div class="trows"></div>
+      <div class="tsum"><span>Suma de la pareja</span><b></b></div>`;
+    card.querySelector('.th b').textContent = `${teamLabel(team)} · ${teamNames(team)}`;
+    card.querySelector('.badge2').textContent = badge;
+    card.querySelector('.tsum b').textContent = `${r.totals[team]} + ${r.totals[team + 2]} = ${r.pairTotals[team]}`;
+    for (const s of [team, team + 2]) {
+      const row = document.createElement('div');
+      row.className = 'prow' + (s === r.winner ? ' win' : '');
+      row.innerHTML = `<div class="avatar"></div><div class="nm"></div><div class="tiles"></div><div class="sum">${r.totals[s]}</div>`;
+      row.querySelector('.avatar').textContent = s === mySeat() ? 'TÚ' : initials(st.seats[s] && st.seats[s].name);
+      row.querySelector('.nm').textContent = name(s) + (r.type === 'domino' && s === r.winner ? ' (dominó)' : r.type === 'tranque' && s === r.blocker ? ' (trancó)' : '');
+      const tl = row.querySelector('.tiles');
+      const hand = st.reveal ? st.reveal[s] : [];
+      if (!hand.length) tl.innerHTML = '<i style="opacity:.6">sin fichas</i>';
+      for (const t of hand) tl.appendChild(makeTileEl(t.a, t.b));
+      row.classList.add(`team${s % 2}`);
+      card.querySelector('.trows').appendChild(row);
+    }
+    cards.appendChild(card);
   }
+  if (r.bonus) body.querySelector('.rule-line').insertAdjacentText('beforeend', ` Más ${r.bonus} de capicúa (regla de casa).`);
 
   btns.innerHTML = '';
   $('#nextInfo').textContent = '';
@@ -1232,6 +1368,31 @@ $('#chatClose').addEventListener('click', () => setChat(false));
 $('#btnRules').addEventListener('click', () => openModal('#rulesModal'));
 $('#btnScore').addEventListener('click', showScoreSheet);
 $('#btnSlam').addEventListener('click', () => setSlamArmed(!L.slamArmed));
+const THEMES = { verde: 'Paño verde', vinotinto: 'Paño vinotinto', azul: 'Paño azul', madera: 'Mesa de madera' };
+function applyTheme() {
+  if (!THEMES[PREFS.theme]) PREFS.theme = 'verde';
+  document.body.dataset.theme = PREFS.theme;
+}
+$('#btnTheme').addEventListener('click', () => {
+  const k = Object.keys(THEMES);
+  PREFS.theme = k[(k.indexOf(PREFS.theme) + 1) % k.length];
+  savePrefs(); applyTheme();
+  toast(`Mesa: ${THEMES[PREFS.theme]}`, 1500);
+});
+applyTheme();
+feltEl.addEventListener('click', e => {
+  if (e.target.closest('#btnSort')) {
+    const modes = Object.keys(SORTS);
+    setSort(L.manual ? PREFS.sortMode : modes[(modes.indexOf(PREFS.sortMode) + 1) % modes.length]);
+    toast(`Fichas ordenadas: ${SORTS[PREFS.sortMode].toLowerCase()}. También puedes arrastrarlas a tu gusto.`, 2200);
+  } else if (e.target.closest('#btnRotate')) {
+    L.rotateMode = !L.rotateMode;
+    updateHandTools();
+    clearPending();
+    renderMyHand();
+    toast(L.rotateMode ? 'Modo girar: toca una ficha para voltearla. Tócalo otra vez para volver a jugar.' : 'Listo, ya puedes jugar', 2400);
+  }
+});
 $('#btnSound').addEventListener('click', () => {
   Snd.on = PREFS.sound = !PREFS.sound; savePrefs();
   $('#btnSound').classList.toggle('muted', !Snd.on);

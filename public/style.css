@@ -382,3 +382,87 @@ body.home #topbar .actions,body.home #scores{visibility:hidden}
 .card.lobby .row-btns{margin-top:10px}
 .card.lobby .lobby-head{margin-bottom:8px}
 @media (max-width:600px){.card.lobby .seg button{white-space:normal}.card.lobby .mini-table{height:260px}}
+
+/* Resultado por pareja */
+.card.result{max-width:640px}
+.rule-line{text-align:center;font-size:13px;opacity:.8;margin:0 6px 10px}
+.tcards{display:flex;flex-direction:column;gap:10px}
+.tcard{border-radius:16px;padding:10px 12px;background:rgba(0,0,0,.04);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08)}
+.tcard.t0{box-shadow:inset 4px 0 0 #1d58c9,inset 0 0 0 2px rgba(29,88,201,.25)}
+.tcard.t1{box-shadow:inset 4px 0 0 #c41427,inset 0 0 0 2px rgba(196,20,39,.25)}
+.tcard.won{background:rgba(255,204,0,.14)}
+.tcard.scored{background:#fff}
+.tcard .th{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:14px}
+.tcard .badge2{font-size:11px;font-weight:900;padding:3px 8px;border-radius:10px;white-space:nowrap}
+.tcard.won .badge2{background:#f0a400;color:#3a2203}
+.tcard.scored .badge2{background:#2b1a0e;color:#fff}
+.tcard .prow{margin:4px 0;background:rgba(255,255,255,.5)}
+.tcard .prow .nm{width:auto;min-width:90px}
+.tcard .tsum{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed rgba(0,0,0,.2);margin-top:6px;padding-top:6px;font-size:13px;font-weight:700}
+.tcard .tsum b{font-family:'Bungee';font-weight:400;font-size:18px}
+.tcard.scored .tsum b{color:#1d7a2c}
+.tcard.won.tdomino .tsum{opacity:.6}
+
+/* =========================================================
+   Mesa mejorada: luz, filete de bronce, portavasos, atriles y temas
+   ========================================================= */
+#felt{--felt-a:#2fa565;--felt-b:#1a7a45;--felt-c:#0c4a28;
+  background:radial-gradient(ellipse at 50% 42%,var(--felt-a) 0%,var(--felt-b) 45%,var(--felt-c) 100%);
+  box-shadow:inset 0 0 0 3px rgba(0,0,0,.4),inset 0 0 0 6px rgba(214,172,92,.55),inset 0 0 0 8px rgba(0,0,0,.35),inset 0 0 80px rgba(0,0,0,.65)}
+body[data-theme="vinotinto"] #felt{--felt-a:#a3283f;--felt-b:#7a1529;--felt-c:#3e0712}
+body[data-theme="azul"] #felt{--felt-a:#2f6fc0;--felt-b:#1b4a8f;--felt-c:#0b2350}
+body[data-theme="madera"] #felt{--felt-a:#d9a86c;--felt-b:#b77f45;--felt-c:#6e4320;
+  background:
+    repeating-linear-gradient(90deg,rgba(90,50,20,.10) 0 2px,transparent 2px 7px,rgba(255,230,190,.06) 7px 9px,transparent 9px 23px),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 120px,rgba(255,255,255,.04) 120px 240px),
+    radial-gradient(ellipse at 50% 42%,var(--felt-a) 0%,var(--felt-b) 50%,var(--felt-c) 100%)}
+body[data-theme="madera"] #felt::before{opacity:.15}
+body[data-theme="madera"] .emblem{opacity:.09}
+/* luz de lámpara encima de la mesa */
+#felt::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse 55% 45% at 50% 45%,rgba(255,240,200,.16),transparent 70%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)}
+
+/* portavasos en las esquinas */
+.cup{position:absolute;z-index:1;width:clamp(30px,4.2vmin,50px);height:clamp(30px,4.2vmin,50px);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,#1b120a 0 52%,#3a2614 53% 60%,#c9a24e 61% 68%,#6d4c1b 69% 74%,transparent 75%);
+  box-shadow:inset 0 3px 6px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.08)}
+.cup.c1{left:12px;top:12px}.cup.c2{right:12px;top:12px}.cup.c3{left:12px;bottom:12px}.cup.c4{right:12px;bottom:12px}
+
+/* atriles de madera donde descansan las fichas */
+.rack{position:relative;padding:4px 6px 8px;border-radius:10px}
+.seat.bottom .rack{padding:0 10px 10px}
+.seat.bottom .rack::after,.seat.top .rack::after{content:'';position:absolute;left:0;right:0;bottom:0;height:12px;border-radius:0 0 8px 8px;
+  background:linear-gradient(180deg,#8a4b22,#4a230c);box-shadow:0 4px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,220,180,.3);z-index:-1}
+.seat.left .rack,.seat.right .rack{padding:6px 4px;background:none}
+.seat.left .rack::after,.seat.right .rack::after{content:'';position:absolute;top:0;bottom:0;width:10px;border-radius:6px;
+  background:linear-gradient(90deg,#8a4b22,#4a230c);box-shadow:0 4px 8px rgba(0,0,0,.45);z-index:-1}
+.seat.left .rack::after{left:-4px}.seat.right .rack::after{right:-4px}
+.seat.top .rack{padding:0 6px 8px;background:none}
+.seat .rack{isolation:isolate}
+
+/* herramientas de la mano */
+.handtools{display:flex;flex-direction:column;gap:5px;align-self:center}
+.handtools .ht{border:0;cursor:pointer;border-radius:10px;padding:6px 10px;font:inherit;font-size:11px;font-weight:900;color:#fff;
+  background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15);white-space:nowrap}
+.handtools .ht:hover{background:rgba(0,0,0,.6)}
+.handtools .ht.on{background:linear-gradient(180deg,#ffd84a,#f0a400);color:#3a2203}
+.htile{cursor:grab}
+.htile.rotating{cursor:alias}
+.htile.rotating::after{content:'';position:absolute;inset:-.05em;border-radius:.17em;box-shadow:0 0 0 .04em #7fb6ff;pointer-events:none}
+.htile.gap-before{margin-left:1.1em}
+.hand.gap-end{padding-right:1.1em}
+.htile{transition:transform .18s ease,filter .25s,margin .15s}
+.hand{transition:padding .15s}
+
+/* revolver */
+.shuffle{position:absolute;left:50%;top:50%;width:0;height:0;z-index:15;font-size:calc(var(--back-u)*1.25)}
+.shuffle .tile{position:absolute;margin:-1em 0 0 -.5em}
+.shuffle .tile.h{margin:-.5em 0 0 -1em}
+
+#board{bottom:calc(var(--hand-u)*2.75 + 30px)}
+#toast{bottom:calc(var(--hand-u)*2.75 + 38px)}
+@media (max-width:900px){
+  .handtools{position:absolute;right:-6px;bottom:calc(100% + 4px);flex-direction:row}
+  .cup{display:none}
+}
+.rack:has(.backs:empty)::after,.rack:has(.hand:empty)::after{display:none}

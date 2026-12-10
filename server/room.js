@@ -225,7 +225,7 @@ class Room {
       seq: ++this.seq, type: 'deal', mode: this.cfg.reparto, first, mano: this.mano, mustSixSix: this.mustSixSix,
       sorteo: sorteo ? sorteo.rounds.map(r => Object.entries(r).map(([seat, t]) => ({ seat: +seat, tile: t }))) : null,
     };
-    this.schedule(sorteo ? 2000 + 2600 * sorteo.rounds.length : 2000);
+    this.schedule(3600 + (sorteo ? 2600 * sorteo.rounds.length : 0)); // revolver + repartir (+ sorteo) en pantalla
     this.broadcast();
   }
 
