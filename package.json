@@ -1,0 +1,17 @@
+{
+  "name": "domino-venezolano",
+  "version": "2.0.0",
+  "description": "Dominó venezolano multijugador en línea",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "socket.io": "4.8.1"
+  }
+}

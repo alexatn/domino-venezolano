@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dominó Venezolano · Multijugador</title>
+<meta name="description" content="Dominó venezolano en línea: crea una sala, invita a tus panas y tira la ficha duro.">
+<meta name="theme-color" content="#2b170a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20'><rect width='10' height='20' rx='1.5' fill='%23fff8e6'/><line x1='0' y1='10' x2='10' y2='10' stroke='%23000'/><circle cx='5' cy='5' r='1.4'/><circle cx='2.5' cy='12.5' r='1.2'/><circle cx='7.5' cy='17.5' r='1.2'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Caveat:wght@600;700&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo">DOMIN<span>Ó</span></div>
+      <div class="sub">venezolano <span class="flag"><i></i><i></i><i></i></span></div>
+    </div>
+
+    <div id="scores">
+      <div class="team" id="chipA">
+        <div class="tname"><span class="tlabel">Nosotros</span> <small class="tmembers"></small></div>
+        <div class="tsc">0</div>
+        <div class="bar"><i></i></div>
+      </div>
+      <div class="vs">
+        <div id="roomInfo">Sala <b class="code">----</b></div>
+        <div id="handInfo">Mano 1 · a <b id="targetLbl">100</b></div>
+      </div>
+      <div class="team" id="chipB">
+        <div class="tname"><span class="tlabel">Ellos</span> <small class="tmembers"></small></div>
+        <div class="tsc">0</div>
+        <div class="bar"><i></i></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btnSlam" class="btn slam" title="La próxima ficha la tiras duro (tecla D)">
+        <svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>TIRAR DURO</span>
+      </button>
+      <button id="btnInvite" class="btn icon" title="Invitar panas">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/><path d="M19 7v6M16 10h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btnChat" class="btn icon" title="Chat (tecla Enter)">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/></svg><b class="badge" hidden>0</b>
+      </button>
+      <button id="btnScore" class="btn icon" title="Anotador">
+        <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <button id="btnSound" class="btn icon" title="Sonido">
+        <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2"/><path class="mute" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <button id="btnRules" class="btn icon" title="Reglas">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btnLeave" class="btn" title="Salir de la sala">Salir</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="table">
+      <div id="felt">
+        <svg class="emblem" viewBox="0 0 400 400" aria-hidden="true">
+          <defs><path id="arcTop" d="M70,200 a130,130 0 1,1 260,0"/></defs>
+          <circle cx="200" cy="200" r="178"/>
+          <circle cx="200" cy="200" r="104"/>
+          <text><textPath href="#arcTop" startOffset="50%" text-anchor="middle">DOMINÓ VENEZOLANO</textPath></text>
+          <g id="emblemStars"></g>
+        </svg>
+        <div id="board"></div>
+        <div id="toast"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="net" class="net" hidden>Reconectando…</div>
+<div id="callout"></div>
+
+<!-- Chat -->
+<aside id="chat" class="chat">
+  <div class="chat-head"><b>Chat de la sala</b><button class="x" id="chatClose" title="Cerrar">×</button></div>
+  <div class="chat-list" id="chatList"></div>
+  <div class="chat-react" id="chatReact"></div>
+  <div class="chat-quick" id="chatQuick"></div>
+  <form class="chat-form" id="chatForm" autocomplete="off">
+    <input id="chatInput" maxlength="200" placeholder="Escribe algo…">
+    <button class="btn primary sm">Enviar</button>
+  </form>
+</aside>
+
+<!-- Inicio -->
+<div class="modal show" id="homeModal">
+  <div class="card home">
+    <div class="logo big">DOMIN<span>Ó</span></div>
+    <div class="sub big">venezolano <span class="flag"><i></i><i></i><i></i></span></div>
+    <p class="lead">Doble seis · Por parejas · En línea con tus panas</p>
+    <label class="field"><span>Tu nombre</span><input id="nameInput" maxlength="16" placeholder="Ej: Andrés"></label>
+    <div id="joinHint" class="join-hint" hidden></div>
+    <div class="home-actions">
+      <button class="btn primary" id="btnCreate">Crear sala e invitar</button>
+      <div class="join-row">
+        <input id="codeInput" maxlength="4" placeholder="CÓDIGO" autocapitalize="characters">
+        <button class="btn dark" id="btnJoin">Entrar</button>
+      </div>
+      <button class="btn ghost" id="btnSolo">Jugar solo contra la máquina</button>
+      <button class="linkbtn" id="btnOwnRoom">¿Prefieres crear tu propia sala?</button>
+    </div>
+    <div class="home-err" id="homeErr"></div>
+    <div class="tip">
+      <b>¿Cómo se tira duro la ficha?</b>
+      <ul>
+        <li><b>Mantén presionada</b> la ficha hasta llenar la barra y suelta.</li>
+        <li><b>Arrástrala y lánzala</b> rápido sobre la punta.</li>
+        <li>O activa <b>TIRAR DURO</b> (tecla <kbd>D</kbd>) antes de jugar.</li>
+      </ul>
+      Todos en la sala ven y escuchan el golpe.
+    </div>
+  </div>
+</div>
+
+<!-- Sala de espera -->
+<div class="modal" id="lobbyModal">
+  <div class="card lobby">
+    <div class="lobby-head">
+      <div>
+        <div class="muted">Sala</div>
+        <div class="bigcode" id="lobbyCode">----</div>
+      </div>
+      <div class="invite" id="lobbyInvite"></div>
+    </div>
+    <div class="mini-table" id="miniTable">
+      <div class="mini-felt"><span>Pareja 1 <i class="dot t0"></i></span><span>Pareja 2 <i class="dot t1"></i></span></div>
+    </div>
+    <div class="spect" id="spect"></div>
+    <div class="opts" id="lobbyOpts">
+      <label>Partida a</label>
+      <div class="seg" data-opt="target"><button data-v="100">100</button><button data-v="150">150</button><button data-v="200">200</button></div>
+      <label>Bono capicúa (+25)</label>
+      <div class="seg" data-opt="capicua"><button data-v="1">Sí</button><button data-v="0">No</button></div>
+    </div>
+    <div class="lobby-msg" id="lobbyMsg"></div>
+    <div class="row-btns">
+      <button class="btn ghost" id="btnLobbyLeave">Salir</button>
+      <button class="btn ghost" id="btnLobbyChat">Chat</button>
+      <button class="btn primary" id="btnStartGame">¡Empezar partida!</button>
+    </div>
+  </div>
+</div>
+
+<!-- Invitar -->
+<div class="modal" id="inviteModal">
+  <div class="card">
+    <h2>Invita a tus panas</h2>
+    <p>Comparte este link o el código. Si la partida ya empezó, entran a mirar y pueden sentarse en la próxima.</p>
+    <div class="invite" id="inviteBox"></div>
+    <div class="row-btns"><button class="btn primary" data-close>Listo</button></div>
+  </div>
+</div>
+
+<!-- Resultado de la mano -->
+<div class="modal" id="resultModal">
+  <div class="card result">
+    <div id="resultBody"></div>
+    <div class="next-info" id="nextInfo"></div>
+    <div class="row-btns" id="resultBtns"></div>
+  </div>
+</div>
+
+<!-- Anotador -->
+<div class="modal" id="scoreModal">
+  <div class="card paper">
+    <h2>Anotador</h2>
+    <div id="scoreBody"></div>
+    <div class="row-btns"><button class="btn primary" data-close>Cerrar</button></div>
+  </div>
+</div>
+
+<!-- Reglas -->
+<div class="modal" id="rulesModal">
+  <div class="card rules">
+    <h2>Reglas del dominó venezolano</h2>
+    <ul>
+      <li>Se juega con el <b>doble seis</b> (28 fichas), 4 jugadores en <b>2 parejas</b>. Tu pareja se sienta <b>al frente</b>. Cada uno recibe 7 fichas, no hay pozo.</li>
+      <li>Se juega en sentido <b>antihorario</b> (hacia tu derecha).</li>
+      <li>La primera mano la sale quien tenga el <b>doble seis</b>, obligatoriamente con esa ficha. Después la salida <b>rota</b> al siguiente jugador.</li>
+      <li>Si no llevas ficha para ninguna punta, <b>pasas</b> (automático).</li>
+      <li>Tienes <b>35 segundos</b> por jugada; si se acaba el tiempo o te desconectas, la máquina juega por ti.</li>
+      <li><b>Dominó:</b> quien se queda sin fichas gana la mano y su pareja anota la suma de <b>todas</b> las fichas que les quedan a los demás.</li>
+      <li><b>Capicúa:</b> si la última ficha entra por las dos puntas (distintas), se suman <b>25 puntos</b> extra (opcional).</li>
+      <li><b>Tranca:</b> si nadie puede jugar, gana la pareja del jugador con <b>menos puntos</b> en la mano y anota todos los puntos. Empate entre parejas: nadie anota.</li>
+      <li>Gana la partida la pareja que llegue primero a la meta. Si la otra queda en 0, ¡es <b>zapatero</b>!</li>
+    </ul>
+    <div class="row-btns"><button class="btn primary" data-close>Entendido</button></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/rules.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>
