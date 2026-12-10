@@ -138,9 +138,15 @@
     <div class="spect" id="spect"></div>
     <div class="opts" id="lobbyOpts">
       <label>Partida a</label>
-      <div class="seg" data-opt="target"><button data-v="100">100</button><button data-v="150">150</button><button data-v="200">200</button></div>
-      <label>Bono capicúa (+25)</label>
-      <div class="seg" data-opt="capicua"><button data-v="1">Sí</button><button data-v="0">No</button></div>
+      <div class="seg" data-opt="target"><button data-v="50">50</button><button data-v="100">100</button><button data-v="150">150</button><button data-v="200">200</button></div>
+      <label>Reparto</label>
+      <div class="seg" data-opt="reparto"><button data-v="una">Una a una</button><button data-v="siete">De 7 en 7</button></div>
+      <label>Primera salida</label>
+      <div class="seg" data-opt="salida"><button data-v="cochina">La cochina (6-6)</button><button data-v="sorteo">Sorteo</button></div>
+      <label>Siguientes manos</label>
+      <div class="seg" data-opt="rotacion"><button data-v="turno">Rota a la derecha</button><button data-v="ganador">Sale el que ganó</button></div>
+      <label>Capicúa +25 <small>(regla de casa)</small></label>
+      <div class="seg" data-opt="capicua"><button data-v="false">No</button><button data-v="true">Sí</button></div>
     </div>
     <div class="lobby-msg" id="lobbyMsg"></div>
     <div class="row-btns">
@@ -158,6 +164,15 @@
     <p>Comparte este link o el código. Si la partida ya empezó, entran a mirar y pueden sentarse en la próxima.</p>
     <div class="invite" id="inviteBox"></div>
     <div class="row-btns"><button class="btn primary" data-close>Listo</button></div>
+  </div>
+</div>
+
+<!-- Sorteo de la salida -->
+<div class="modal" id="lotsModal">
+  <div class="card result">
+    <h2>Sorteo de la salida</h2>
+    <p class="rsub" id="lotsSub">Cada uno saca una ficha boca abajo: sale el de más puntos.</p>
+    <div class="lots" id="lotsBody"></div>
   </div>
 </div>
 
@@ -183,16 +198,34 @@
 <div class="modal" id="rulesModal">
   <div class="card rules">
     <h2>Reglas del dominó venezolano</h2>
+    <h3>La mesa</h3>
     <ul>
-      <li>Se juega con el <b>doble seis</b> (28 fichas), 4 jugadores en <b>2 parejas</b>. Tu pareja se sienta <b>al frente</b>. Cada uno recibe 7 fichas, no hay pozo.</li>
-      <li>Se juega en sentido <b>antihorario</b> (hacia tu derecha).</li>
-      <li>La primera mano la sale quien tenga el <b>doble seis</b>, obligatoriamente con esa ficha. Después la salida <b>rota</b> al siguiente jugador.</li>
-      <li>Si no llevas ficha para ninguna punta, <b>pasas</b> (automático).</li>
+      <li>Doble seis: <b>28 fichas</b>, del doble blanco al doble seis, sin repetir. Cada número aparece en 7 fichas.</li>
+      <li>4 jugadores en <b>2 parejas</b>; tu compañero se sienta <b>enfrente</b>. Se juega <b>hacia la derecha</b>: tú, el rival de tu derecha, tu compañero, el otro rival.</li>
+    </ul>
+    <h3>La barajeada y el reparto</h3>
+    <ul>
+      <li>Las fichas se revuelven con un algoritmo justo (Fisher–Yates con azar criptográfico): cualquier orden es igual de probable y nadie, ni el servidor, puede predecirlo.</li>
+      <li>Cada uno recibe <b>7 fichas</b>, <b>una a una</b> o <b>de 7 en 7</b> (lo escoge la mesa; las dos formas son igual de justas). Se reparten las 28: <b>no hay montón</b> y nunca se agarra.</li>
+    </ul>
+    <h3>La salida</h3>
+    <ul>
+      <li><b>Primera mano:</b> sale quien tenga <b>la cochina (doble seis)</b> y está obligado a salir con ella. Opción de la mesa: <b>sorteo</b> (cada uno saca una ficha; sale el de más puntos, a igual suma gana el doble, y los empatados vuelven a sacar). El que gana el sorteo sale con la ficha que quiera.</li>
+      <li><b>Manos siguientes</b> (con cualquier ficha): por defecto la salida <b>pasa al de la derecha</b> del que salió la mano anterior, gane quien gane. Opción: <b>sale el que ganó</b> (en tranque, el de menos puntos de la pareja ganadora; si el tranque quedó empatado, sale el mismo).</li>
+    </ul>
+    <h3>El juego</h3>
+    <ul>
+      <li>En tu turno pegas una ficha que tenga el número de una de las dos puntas. Si pega por las dos, tú escoges.</li>
+      <li>Si no tienes con qué jugar, <b>pasas</b> (la mesa pasa por ti). Si tienes una que casa, <b>no puedes pasar</b>.</li>
       <li>Tienes <b>35 segundos</b> por jugada; si se acaba el tiempo o te desconectas, la máquina juega por ti.</li>
-      <li><b>Dominó:</b> quien se queda sin fichas gana la mano y su pareja anota la suma de <b>todas</b> las fichas que les quedan a los demás.</li>
-      <li><b>Capicúa:</b> si la última ficha entra por las dos puntas (distintas), se suman <b>25 puntos</b> extra (opcional).</li>
-      <li><b>Tranca:</b> si nadie puede jugar, gana la pareja del jugador con <b>menos puntos</b> en la mano y anota todos los puntos. Empate entre parejas: nadie anota.</li>
-      <li>Gana la partida la pareja que llegue primero a la meta. Si la otra queda en 0, ¡es <b>zapatero</b>!</li>
+    </ul>
+    <h3>Cómo termina la mano y cómo se cuenta</h3>
+    <ul>
+      <li>Cada ficha vale la suma de sus dos lados (el doble seis vale 12, el doble blanco 0).</li>
+      <li><b>Dominó:</b> el que pone su última ficha domina. Su pareja anota los puntos que les quedan a <b>los dos rivales</b>; lo del compañero no cuenta.</li>
+      <li><b>Tranque:</b> si nadie puede jugar, la mano se acaba con la ficha que la trancó. Cada pareja <b>suma sus puntos</b>; la que suma menos gana y anota los puntos de la otra. Si suman igual, nadie anota.</li>
+      <li>Gana la partida la pareja que llegue primero a la meta (100 por defecto). Si la otra sigue en 0, es <b>zapato</b>.</li>
+      <li>La capicúa no es regla venezolana; viene apagada y se puede activar como regla de casa (+25).</li>
     </ul>
     <div class="row-btns"><button class="btn primary" data-close>Entendido</button></div>
   </div>

@@ -11,6 +11,17 @@ const REACTIONS = ['👏', '😂', '😡', '🔥', '👀', '🙏', '😎', '💀
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
+/* Opciones de la mesa. Por defecto, la regla venezolana más común. */
+const DEFAULT_CFG = { target: 100, reparto: 'una', salida: 'cochina', rotacion: 'turno', capicua: false };
+const CFG_OPTIONS = {
+  target: [50, 100, 150, 200],
+  reparto: ['una', 'siete'],     // una a una, o de 7 en 7
+  salida: ['cochina', 'sorteo'], // primera mano: sale el doble seis, o sorteo de la salida
+  rotacion: ['turno', 'ganador'],// manos siguientes: a la derecha del que salió, o sale el que ganó
+  capicua: [false, true],        // regla de casa: +25 al dominar con capicúa
+};
+const CAPICUA_BONUS = 25;
+
 class Room {
   constructor(code, onDestroy) {
     this.code = code;
@@ -19,7 +30,7 @@ class Room {
     this.seats = [null, null, null, null];
     this.host = null;
     this.phase = 'lobby';
-    this.cfg = { target: 100, capicua: true };
+    this.cfg = { ...DEFAULT_CFG };
     this.chat = [];
     this.seq = 0;
     this.resetMatch();
@@ -37,6 +48,8 @@ class Room {
     this.mano = -1;
     this.action = null;
     this.result = null;
+    this.lastResult = null;
+    this.passes = 0;
     this.deadline = 0;
     this.nextAt = 0;
   }
@@ -154,8 +167,9 @@ class Room {
   setCfg(pid, cfg) {
     if (!this.isHost(pid)) return 'Solo el anfitrión cambia las opciones';
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') return 'No se puede cambiar durante la partida';
-    if ([100, 150, 200].includes(cfg.target)) this.cfg.target = cfg.target;
-    if (typeof cfg.capicua === 'boolean') this.cfg.capicua = cfg.capicua;
+    for (const [k, allowed] of Object.entries(CFG_OPTIONS)) {
+      if (k in cfg && allowed.includes(cfg[k])) this.cfg[k] = cfg[k];
+    }
     this.broadcast();
   }
 
@@ -188,13 +202,30 @@ class Room {
     this.lacks = [0, 1, 2, 3].map(() => new Set());
     this.result = null;
     this.nextAt = 0;
+    this.mustSixSix = false;
+
+    // 1) Quién sale (si se sabe antes de repartir)
+    let sorteo = null;
+    if (this.handNo === 1) {
+      if (this.cfg.salida === 'sorteo') { sorteo = Rules.drawLots(); this.mano = sorteo.winner; }
+    } else this.mano = Rules.nextMano(this.mano, this.lastResult, this.cfg.rotacion);
+
+    // 2) Barajeada (Fisher–Yates con azar criptográfico) y reparto de las 28 fichas, 7 a cada uno
+    const first = this.mano >= 0 ? this.mano : 0;
     const deck = Rules.newDeck();
-    for (let p = 0; p < 4; p++) this.hands[p] = deck.slice(p * 7, p * 7 + 7).sort((x, y) => (y.a - x.a) || (y.b - x.b));
-    if (this.handNo === 1) { this.mano = this.hands.findIndex(h => h.some(t => t.id === '6-6')); this.mustSixSix = true; }
-    else { this.mano = (this.mano + 1) % 4; this.mustSixSix = false; }
+    this.hands = Rules.deal(deck, this.cfg.reparto, first).map(Rules.sortHand);
+
+    // 3) Primera mano con la cochina: sale obligatoriamente quien tenga el doble seis, con él
+    if (this.handNo === 1 && this.cfg.salida === 'cochina') {
+      this.mano = this.hands.findIndex(h => h.some(t => t.id === '6-6'));
+      this.mustSixSix = true;
+    }
     this.turn = this.mano;
-    this.action = { seq: ++this.seq, type: 'deal' };
-    this.schedule(2000);
+    this.action = {
+      seq: ++this.seq, type: 'deal', mode: this.cfg.reparto, first, mano: this.mano, mustSixSix: this.mustSixSix,
+      sorteo: sorteo ? sorteo.rounds.map(r => Object.entries(r).map(([seat, t]) => ({ seat: +seat, tile: t }))) : null,
+    };
+    this.schedule(sorteo ? 2000 + 2600 * sorteo.rounds.length : 2000);
     this.broadcast();
   }
 
@@ -248,8 +279,11 @@ class Room {
     this.passes = 0;
     this.mustSixSix = false;
     this.action = { seq: ++this.seq, type: 'play', seat: p, tile: t, side, slam };
+    // Dominó: se quedó sin fichas
     if (!this.hands[p].length) return this.endHand('domino', p, capicua);
-    this.turn = (p + 1) % 4;
+    // Tranque: la mano se acaba con la ficha que la trancó (no hace falta que todos pasen)
+    if (Rules.isBlocked(this.hands, this.chain)) return this.endHand('tranque', p, false);
+    this.turn = Rules.nextSeat(p);
     this.schedule(slam > 0 ? 1300 : 650);
     this.broadcast();
   }
@@ -260,18 +294,22 @@ class Room {
     if (e) { this.lacks[p].add(e.L); this.lacks[p].add(e.R); }
     this.passes++;
     this.action = { seq: ++this.seq, type: 'pass', seat: p };
-    if (this.passes >= 4) return this.endHand('tranque', p, false);
-    this.turn = (p + 1) % 4;
+    if (this.passes >= 4) return this.endHand('tranque', p, false); // salvaguarda; el tranque se detecta al jugar
+    this.turn = Rules.nextSeat(p);
     this.schedule(700);
     this.broadcast();
   }
 
   endHand(type, seat, capicua) {
     clearTimeout(this.timer);
-    const r = Rules.scoreHand(this.hands, type, seat, capicua, this.cfg.capicua);
+    const r = Rules.scoreHand(this.hands, type, seat, { capicua, capicuaBonus: this.cfg.capicua ? CAPICUA_BONUS : 0 });
     r.hand = this.handNo;
     if (r.team !== null) this.scores[r.team] += r.pts;
-    this.history.push({ n: this.handNo, type, team: r.team, pts: r.pts, bonus: r.bonus, winner: r.winner, winnerName: r.winner >= 0 ? this.seatName(r.winner) : null });
+    this.lastResult = r;
+    this.history.push({
+      n: this.handNo, type, team: r.team, pts: r.pts, bonus: r.bonus, winner: r.winner, pairTotals: r.pairTotals,
+      winnerName: r.winner >= 0 ? this.seatName(r.winner) : null, blockerName: r.blocker >= 0 ? this.seatName(r.blocker) : null,
+    });
     const over = this.scores.some(s => s >= this.cfg.target);
     r.matchOver = over;
     if (over) {

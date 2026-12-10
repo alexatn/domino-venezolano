@@ -637,17 +637,54 @@ function impactFx(x, y, p, self) {
   ], { duration: 950, easing: 'ease-out' }).finished.then(() => pw.remove());
 }
 
-function dealAnim() {
+/* Reparto animado en el mismo orden que el servidor: una a una dando vueltas, o de 7 en 7. */
+function dealAnim(mode = 'una', first = 0) {
   const fr = feltEl.getBoundingClientRect(), cx = fr.left + fr.width / 2, cy = fr.top + fr.height / 2;
-  const groups = [[...handEl.children], ...[1, 2, 3].map(p => [...seatEls[p].backs.children])];
-  groups.forEach((g, pi) => g.forEach((el, i) => {
-    const r = el.getBoundingClientRect();
-    el.animate([
-      { transform: `translate(${cx - r.left - r.width / 2}px,${cy - r.top - r.height / 2}px) rotate(${rand(-200, 200)}deg) scale(.5)`, opacity: 0 },
-      { opacity: 1, offset: 0.25 },
-      { transform: 'translate(0px,0px) rotate(0deg) scale(1)', opacity: 1 },
-    ], { duration: 560, delay: i * 95 + pi * 24, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' });
-  }));
+  const total = 1150;
+  for (let pos = 0; pos < 4; pos++) {
+    const els = [...(pos === 0 ? handEl : seatEls[pos].backs).children];
+    const k = (seatAt(pos) - first + 4) % 4;   // orden en que recibe este asiento
+    els.forEach((el, i) => {
+      const order = mode === 'siete' ? k * 7 + i : i * 4 + k;
+      const delay = order * (total / 28) + (mode === 'siete' ? k * 90 : 0);
+      const r = el.getBoundingClientRect();
+      el.animate([
+        { transform: `translate(${cx - r.left - r.width / 2}px,${cy - r.top - r.height / 2}px) rotate(${rand(-200, 200)}deg) scale(.5)`, opacity: 0 },
+        { opacity: 1, offset: 0.25 },
+        { transform: 'translate(0px,0px) rotate(0deg) scale(1)', opacity: 1 },
+      ], { duration: 480, delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' });
+      setTimeout(() => Snd.clack(0.18), delay + 380);
+    });
+  }
+}
+
+/* Sorteo de la salida: se muestran las fichas que sacó cada uno, ronda por ronda. */
+async function showLots(rounds) {
+  const body = $('#lotsBody'), sub = $('#lotsSub');
+  openModal('#lotsModal');
+  for (let ri = 0; ri < rounds.length; ri++) {
+    const draws = rounds[ri];
+    sub.textContent = ri === 0 ? 'Cada uno saca una ficha boca abajo: sale el de más puntos (a igual suma gana el doble).' : '¡Empate! Los empatados vuelven a sacar.';
+    body.innerHTML = '';
+    const best = Math.max(...draws.map(d => Rules.lotKey(d.tile)));
+    const top = draws.filter(d => Rules.lotKey(d.tile) === best);
+    const els = draws.map(d => {
+      const el = document.createElement('div');
+      el.className = 'lot hidden';
+      el.appendChild(makeTileEl(d.tile.a, d.tile.b));
+      const n = document.createElement('div');
+      n.textContent = `${d.seat === mySeat() ? 'Tú' : V.seats[d.seat] ? V.seats[d.seat].name : '—'} · ${Rules.pips(d.tile)}`;
+      el.appendChild(n);
+      body.appendChild(el);
+      return el;
+    });
+    for (const el of els) { await sleep(320); el.classList.remove('hidden'); Snd.clack(0.6); }
+    await sleep(350);
+    draws.forEach((d, i) => els[i].classList.add(top.includes(d) ? (top.length === 1 ? 'win' : 'tie') : 'out'));
+    if (top.length === 1) sub.textContent = `Sale ${top[0].seat === mySeat() ? 'tú' : V.seats[top[0].seat].name}, con la ficha que quiera.`;
+    await sleep(top.length === 1 ? 1100 : 800);
+  }
+  closeModal('#lotsModal');
 }
 
 function confetti() {
@@ -714,7 +751,7 @@ function passFx(seat) {
 
 async function showEnd(st, r) {
   if (r.type === 'domino') {
-    callout(r.capicua ? '¡CAPICÚA!' : '¡DOMINÓ!');
+    callout(r.bonus ? '¡CAPICÚA!' : '¡DOMINÓ!');
     if (r.winner !== mySeat()) bubble(posOf(r.winner), pick(PHRASES.win), true);
   } else { callout('¡TRANCA!'); Snd.knock(); }
   await sleep(1000);
@@ -762,10 +799,14 @@ async function applyState(st, fast) {
   if (isNew && act.type === 'deal') { closeModal('#resultModal'); clearBoard(); L.turnNotified = false; }
 
   if (animate && act.type === 'deal') {
-    renderHands(); renderBoard(); dealAnim(); Snd.shuffle();
-    L.animating = true; await sleep(1300); L.animating = false;
-    const m = V.mano;
-    toast(m === mySeat() ? `Sales tú${V.mustSixSix ? ' con el doble seis' : ''}` : `Sale ${V.seats[m].name}${V.mustSixSix ? ' con el doble seis' : ''}`);
+    L.animating = true;
+    if (act.sorteo) { renderHands(); handEl.innerHTML = ''; seatEls.forEach(s => s.backs && (s.backs.innerHTML = '')); await showLots(act.sorteo); }
+    renderHands(); renderBoard(); Snd.shuffle();
+    dealAnim(act.mode, act.first);
+    await sleep(1700);
+    L.animating = false;
+    const m = V.mano, who = m === mySeat() ? 'Sales tú' : `Sale ${V.seats[m].name}`;
+    toast(V.mustSixSix ? `${who} con la cochina (doble seis)` : `${who} · ${act.mode === 'siete' ? 'reparto de 7 en 7' : 'reparto una a una'}`);
   } else if (animate && act.type === 'play') {
     L.animating = true;
     try { await animatePlay(act); } finally { L.animating = false; }
@@ -788,7 +829,8 @@ function notifyTurn() {
   if (L.turnNotified) return;
   L.turnNotified = true;
   Snd.ding();
-  const msg = V.chain.center === null && V.mustSixSix ? 'Sales tú con el doble seis'
+  const msg = V.chain.center === null && V.mustSixSix ? 'Sales tú: tienes que salir con la cochina (doble seis)'
+    : V.chain.center === null ? 'Sales tú: puedes salir con la ficha que quieras'
     : L.hinted++ < 3 ? 'Tu turno · mantén presionada la ficha para tirarla DURO' : 'Tu turno';
   toast(msg);
   if (document.hidden) document.title = '(!) ¡Te toca jugar! · Dominó';
@@ -841,12 +883,13 @@ function showResult(st) {
     title = seated() ? (r.team === myTeam() ? '¡Ganamos la mano!' : 'Ellos ganaron la mano') : `Ganó ${teamNames(r.team)}`;
     sub = r.type === 'domino'
       ? `${r.winner === mySeat() ? 'Dominaste tú' : name(r.winner) + ' dominó'}${r.bonus ? ' ¡con capicúa!' : ''}`
-      : `Tranca: ${name(r.winner)} tenía menos puntos (${r.totals[r.winner]})`;
+      : `Tranque: su pareja sumó ${r.pairTotals[r.team]} contra ${r.pairTotals[1 - r.team]}`;
   }
   const tcls = r.team === null ? 'none' : 't' + (seated() ? (r.team === myTeam() ? 0 : 1) : r.team);
   body.innerHTML = `<h2></h2><p class="rsub"></p>
     <div class="pts ${tcls}">${r.team === null ? 'Sin puntos' : '+' + r.pts}</div>
     ${r.bonus ? `<div class="bonus">Incluye +${r.bonus} de capicúa</div>` : ''}
+    <div class="count-detail"></div>
     <div class="plist"></div>
     <div class="scoreline"><span class="t0"></span><span>·</span><span class="t1"></span></div>`;
   body.querySelector('h2').textContent = title;
@@ -854,13 +897,23 @@ function showResult(st) {
   const mt = myTeam();
   body.querySelector('.scoreline .t0').textContent = `${teamLabel(mt)} ${st.scores[mt]}`;
   body.querySelector('.scoreline .t1').textContent = `${teamLabel(1 - mt)} ${st.scores[1 - mt]}`;
+  // Detalle del conteo según la regla venezolana
+  const cd = body.querySelector('.count-detail');
+  const pairSum = team => `${name(team)} ${r.totals[team]} + ${name(team + 2)} ${r.totals[team + 2]} = ${r.pairTotals[team]}`;
+  const lines = r.type === 'domino'
+    ? [`Se cuentan las fichas de los rivales (lo del compañero no cuenta): ${pairSum(1 - r.team)}`]
+    : [`Trancó ${name(r.blocker)}. Cada pareja suma sus puntos:`, `${teamLabel(0)}: ${pairSum(0)}`, `${teamLabel(1)}: ${pairSum(1)}`,
+      r.team === null ? 'Suman igual: nadie anota.' : `Gana ${teamLabel(r.team)} por sumar menos y anota los ${r.pts} de la otra pareja.`];
+  cd.replaceChildren(...lines.flatMap((l, i) => (i ? [document.createElement('br'), l] : [l])));
   const list = body.querySelector('.plist');
   for (let s = 0; s < 4; s++) {
     const row = document.createElement('div');
-    row.className = `prow team${s % 2}` + (r.team !== null && s === r.winner ? ' win' : '');
+    const nocount = r.type === 'domino' && Rules.teamOf(s) === r.team;
+    row.className = `prow team${s % 2}` + (r.team !== null && s === r.winner ? ' win' : '') + (nocount && s !== r.winner ? ' nocount' : '');
     row.innerHTML = `<div class="avatar"></div><div class="nm"></div><div class="tiles"></div><div class="sum">${r.totals[s]}</div>`;
     row.querySelector('.avatar').textContent = s === mySeat() ? 'TÚ' : initials(st.seats[s] && st.seats[s].name);
     row.querySelector('.nm').textContent = name(s);
+    if (nocount && s !== r.winner) row.querySelector('.nm').insertAdjacentHTML('beforeend', '<span class="tag-nc">no cuenta</span>');
     const tl = row.querySelector('.tiles');
     const hand = st.reveal ? st.reveal[s] : [];
     if (!hand.length) tl.innerHTML = '<i style="opacity:.6">sin fichas</i>';
@@ -891,8 +944,8 @@ function showResult(st) {
 function showScoreSheet() {
   const h = V ? V.history : [];
   const mt = myTeam();
-  const det = x => x.team === null ? 'tranca empatada'
-    : (x.type === 'domino' ? `${x.winnerName} dominó` : `tranca (${x.winnerName})`) + (x.bonus ? ' + capicúa' : '');
+  const det = x => x.team === null ? `tranque empatado (${x.pairTotals.join(' a ')})`
+    : (x.type === 'domino' ? `${x.winnerName} dominó` : `tranque ${x.pairTotals[x.team]} a ${x.pairTotals[1 - x.team]}`) + (x.bonus ? ' + capicúa' : '');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   $('#scoreBody').innerHTML = h.length ? `<table>
     <thead><tr><th>Mano</th><th>${teamLabel(mt)}</th><th>${teamLabel(1 - mt)}</th><th style="text-align:left">Detalle</th></tr></thead>
@@ -975,7 +1028,7 @@ function renderLobby() {
 function syncSegs() {
   if (!V) return;
   document.querySelectorAll('.seg').forEach(seg => {
-    const k = seg.dataset.opt, cur = k === 'capicua' ? (V.cfg.capicua ? '1' : '0') : String(V.cfg[k]);
+    const k = seg.dataset.opt, cur = String(V.cfg[k]);
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === cur));
   });
 }
@@ -1165,8 +1218,8 @@ $('#spect').addEventListener('click', e => { if (e.target.closest('[data-act="st
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || !isHost()) return;
-  const k = seg.dataset.opt;
-  socket.emit('setCfg', k === 'target' ? { target: +b.dataset.v } : { capicua: b.dataset.v === '1' });
+  const k = seg.dataset.opt, v = b.dataset.v;
+  socket.emit('setCfg', { [k]: k === 'target' ? +v : k === 'capicua' ? v === 'true' : v });
 }));
 $('#btnStartGame').addEventListener('click', () => socket.emit('start'));
 $('#btnLobbyLeave').addEventListener('click', leaveRoom);

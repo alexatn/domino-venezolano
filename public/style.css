@@ -76,7 +76,7 @@ button{font-family:inherit}
 }
 .emblem{position:absolute;left:50%;top:50%;width:min(56vmin,520px);transform:translate(-50%,-50%);opacity:.13;pointer-events:none}
 .emblem circle{fill:none;stroke:#fff;stroke-width:3}
-.emblem text{font-family:'Bungee',sans-serif;font-size:30px;fill:#fff;letter-spacing:6px}
+.emblem text{font-family:'Bungee',sans-serif;font-size:27px;fill:#fff;letter-spacing:3px}
 .emblem .st{fill:var(--yellow);font-size:30px}
 
 #board{position:absolute;z-index:2;
@@ -360,3 +360,25 @@ body.home #topbar .actions,body.home #scores{visibility:hidden}
 .card.home.invited .linkbtn{display:block}
 .card.home.invited .join-row{order:-1}
 .card.home.invited #btnJoin{background:linear-gradient(180deg,#ffd84a,#f0a400);color:#3a2203;font-size:17px;padding:12px 26px}
+.rules h3{font-family:'Bungee';font-weight:400;font-size:15px;color:#7a2a10;margin:14px 0 2px}
+.opts label small{font-weight:400;opacity:.7}
+.seg button{font-size:12px}
+.count-detail{background:rgba(0,0,0,.05);border-radius:12px;padding:8px 12px;margin:6px 0 10px;font-size:14px;text-align:center;line-height:1.45}
+.count-detail b{font-family:'Bungee';font-weight:400}
+.prow.nocount .tiles,.prow.nocount .sum{opacity:.4}
+.prow .tag-nc{font-size:10px;font-weight:900;opacity:.7;margin-left:4px}
+.lots{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:12px 0}
+.lot{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:900;font-size:13px;font-size:13px}
+.lot .tile{font-size:26px;box-shadow:0 2px 0 #a8997a,0 4px 10px rgba(0,0,0,.3)}
+.lot.win .tile{box-shadow:0 0 0 3px #f0a400,0 0 18px #ffcc00}
+.lot.out{opacity:.35}
+.lot.hidden .tile{visibility:hidden}
+.lot.tie .tile{box-shadow:0 0 0 3px #3d8bff,0 0 14px #3d8bff}
+.card.lobby{max-width:720px;padding:20px 24px}
+.card.lobby .mini-table{height:230px}
+.card.lobby .lseat{min-height:64px;padding:6px 8px}
+.card.lobby .opts{max-width:560px;gap:6px 14px;margin-bottom:8px}
+.card.lobby .seg button{padding:6px 6px;white-space:nowrap}
+.card.lobby .row-btns{margin-top:10px}
+.card.lobby .lobby-head{margin-bottom:8px}
+@media (max-width:600px){.card.lobby .seg button{white-space:normal}.card.lobby .mini-table{height:260px}}
