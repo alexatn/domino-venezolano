@@ -17,7 +17,6 @@ const PHRASES = {
   play: ['Ahí te va', 'Dale pues', '¿Y ahora, chamo?', "Pa' que sepas", 'Agárrate', 'Ajá...', 'Se puso bueno esto', 'Mosca con esa'],
   slam: ['¡PAM!', '¡Toma!', '¡Ahí está!', "¡Pa' que respetes!", '¡Epa!', '¡Cuidado con la mesa!'],
   pass: ['Paso', 'Paso, compadre', 'Nada por aquí', 'Me pegaste', 'No llevo'],
-  win: ['¡Dominó!', '¡Se acabó!', '¡Pegué!', '¡Cuenten!'],
 };
 const QUICK = ['¡Epa!', 'Ahí te va', '¡Duro!', 'Juega rápido, vale', 'Me pegaste', '¡Qué tranca!', 'Buena, compañero', '¿Y esa jugada, chamo?', 'Mosca', '¡Revancha!'];
 
@@ -85,7 +84,8 @@ const Snd = {
     this.noise(t, 'lowpass', 1500, 0.7, 0.95 * p, 0.28);
     this.noise(t, 'bandpass', 3200, 1.4, 0.8 * p, 0.05);
     const n = Math.round(6 + p * 10);
-    for (let i = 0; i < n; i++) this.clack(rand(0.08, 0.4) * p, rand(0.05, 0.45));
+    for (let i = 0; i < n; i++) this.clack(rand(0.08, 0.4) * Math.min(p, 1.2), rand(0.05, p > 1 ? 0.8 : 0.45));
+    if (p > 1) { this.tone(t, 'sine', 70, 25, 1.2, 0.8); this.noise(t + 0.02, 'lowpass', 600, 0.5, 1, 0.5); }
   },
   knock() {
     if (!this.ok()) return;
@@ -176,36 +176,16 @@ function makeBack(side) {
 /* =========================================================
    Disposición de la cadena (serpentina). u = ancho de una ficha.
    ========================================================= */
+/* El ancho de la serpentina se fija al empezar cada mano y solo cambia si la pantalla cambia mucho
+   (p. ej. girar el celular), para que la línea no se reacomode sola en medio de la mano. */
 let XMAX = 9;
-const updateXmax = () => { XMAX = clamp(Math.floor(boardEl.clientWidth / Math.max(1, boardEl.clientHeight) * 6.5), 4, 9); };
-
-function placeOn(cur, dbl) {
-  const { x, y, dx, vd } = cur;
-  if (Math.abs(x + dx * 2) > XMAX) {
-    return {
-      pl: { x: x + dx * 0.5, y: y + vd * 0.5, w: 1, h: 2, r: vd > 0 ? 0 : 180 },
-      next: { x: x + dx, y: y + vd * 2, dx: -dx, vd, jt: true },
-    };
-  }
-  if (dbl && !cur.jt) return { pl: { x: x + dx * 0.5, y, w: 1, h: 2, r: 0 }, next: { x: x + dx, y, dx, vd, jt: false } };
-  return { pl: { x: x + dx, y, w: 2, h: 1, r: dx > 0 ? -90 : 90 }, next: { x: x + dx * 2, y, dx, vd, jt: false } };
+function updateXmax(force) {
+  const nx = Layout.xmaxFor(boardEl.clientWidth, boardEl.clientHeight);
+  const hand = V ? V.handNo : 0;
+  if (force || L.xmaxHand !== hand || Math.abs(nx - XMAX) >= 3) { XMAX = nx; L.xmaxHand = hand; }
 }
-
-function computeLayout(chain) {
-  const items = [];
-  if (!chain || !chain.center) return { items, cur: null };
-  const ct = chain.center.tile, d = Rules.isDouble(ct), half = d ? 0.5 : 1;
-  items.push({ id: ct.id, x: 0, y: 0, w: d ? 1 : 2, h: d ? 2 : 1, r: d ? 0 : -90, top: chain.center.l, bot: chain.center.r });
-  const cur = { L: { x: -half, y: 0, dx: -1, vd: -1, jt: false }, R: { x: half, y: 0, dx: 1, vd: 1, jt: false } };
-  for (const side of ['L', 'R']) {
-    for (const e of chain[side]) {
-      const { pl, next } = placeOn(cur[side], Rules.isDouble(e.tile));
-      cur[side] = next;
-      items.push({ id: e.tile.id, ...pl, top: e.near, bot: e.far });
-    }
-  }
-  return { items, cur };
-}
+const placeOn = (cur, dbl) => Layout.placeOn(cur, dbl, XMAX);
+const computeLayout = chain => Layout.compute(chain, XMAX, Rules.isDouble);
 
 function placeEl(el, it) {
   const W = boardEl.clientWidth, H = boardEl.clientHeight, u = L.u;
@@ -460,12 +440,32 @@ function toast(msg, ms = 2600) {
 }
 const hideToast = () => $('#toast').classList.remove('show');
 
-function callout(text) {
+function callout(text, sub) {
   const el = $('#callout');
   el.textContent = text;
+  if (sub) {
+    const s = document.createElement('small');
+    s.textContent = sub;
+    el.appendChild(s);
+  }
+  el.classList.toggle('long', !!sub);
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
+}
+
+/* Lo dice en voz alta (voz del navegador en español), si el sonido está activo. */
+function say(text) {
+  if (!Snd.on || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    u.voice = voices.find(v => /es[-_](VE|CO|MX|US|419)/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang)) || null;
+    u.lang = u.voice ? u.voice.lang : 'es-VE';
+    u.rate = 1.12; u.pitch = 0.85; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch { /* sin voz disponible */ }
 }
 
 function floatEmoji(pos, e) {
@@ -631,7 +631,7 @@ async function animatePlace(el, fr, rs, power) {
   const s0 = fr.size / u;
   el.style.zIndex = 40;
   if (power > 0) {
-    const p = power, up = -u * (2.4 + p * 2.2), wob = rand(-16, 16) * p, dur = 1050;
+    const p = power, up = -u * (2.4 + p * 2.2), wob = rand(-16, 16) * Math.min(p, 1.2), dur = p > 1 ? 1350 : 1050;
     const a = el.animate([
       { transform: T(dx, dy, rs, s0), boxShadow: SH(0), offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' },
       { transform: T(dx * 0.08, up, wob, 1.55 + p * 0.45), boxShadow: SH(1), offset: 0.42, easing: 'ease-in-out' },
@@ -704,6 +704,20 @@ function impactFx(x, y, p, self) {
     const dist = Math.hypot(ex, ey);
     const f = Math.max(0.12, 1 - dist / (u * 13)) * p;
     const r = rand(-9, 9) * f;
+    if (p > 1) {
+      // golpe de dominó: las fichas de la mesa brincan y quedan desordenadas
+      const away = Math.max(0.25, 1 - dist / (u * 16));
+      const ang = Math.atan2(ey, ex) + rand(-0.6, 0.6);
+      const push = u * rand(0.25, 0.9) * away;
+      const fx = Math.cos(ang) * push, fy = Math.sin(ang) * push, fr = rand(-24, 24) * away;
+      el.animate([
+        { transform: T0 },
+        { transform: `translate(-50%,-50%) translate(${fx * 0.6}px,${fy * 0.6 - u * 0.9 * away}px) rotate(${fr * 1.4}deg)`, offset: 0.35 },
+        { transform: `translate(-50%,-50%) translate(${fx * 1.1}px,${fy * 1.1}px) rotate(${fr * 0.8}deg)`, offset: 0.75 },
+        { transform: `translate(-50%,-50%) translate(${fx}px,${fy}px) rotate(${fr}deg)` },
+      ], { duration: 650, delay: dist / 3, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+      continue;
+    }
     el.animate([
       { transform: T0 },
       { transform: `translate(-50%,-50%) translate(${rand(-3, 3) * f}px,${-u * 0.4 * f}px) rotate(${r}deg)`, offset: 0.35 },
@@ -860,7 +874,10 @@ async function animatePlay(act) {
   const s = V.seats[act.seat];
   if (!mine && act.slam > 0) bubble(pos, pick(PHRASES.slam), true);
   else if (s && s.bot && Math.random() < 0.18) bubble(pos, pick(PHRASES.play));
-  await animatePlace(el, fr, rs, act.slam);
+  // la ficha que gana la mano (dominó) siempre se tira con todo
+  const winner = act.end && act.end.type === 'domino';
+  if (winner) bubble(pos, '¡VAMOS COÑO, ASÍ SE JUEGA!', true);
+  await animatePlace(el, fr, rs, winner ? 1.6 : act.slam);
 }
 
 function passFx(seat) {
@@ -873,8 +890,8 @@ function passFx(seat) {
 
 async function showEnd(st, r) {
   if (r.type === 'domino') {
-    callout(r.bonus ? '¡CAPICÚA!' : '¡DOMINÓ!');
-    if (r.winner !== mySeat()) bubble(posOf(r.winner), pick(PHRASES.win), true);
+    callout('¡VAMOS COÑO!', r.bonus ? '¡CAPICÚA! ASÍ SE JUEGA' : '¡ASÍ SE JUEGA!');
+    say('¡Vamos coño! ¡Así se juega!');
   } else { callout('¡TRANCA!'); Snd.knock(); }
   await sleep(1000);
   L.holdReveal = false;
