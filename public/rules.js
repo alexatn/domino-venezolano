@@ -32,6 +32,33 @@
     return a;
   }
 
+  /* ---------------- Barajeo verificable ----------------
+     El servidor publica la huella (SHA-256) de su semilla secreta ANTES de que los jugadores aporten
+     sus semillas. Las fichas salen de HMAC-SHA256(semilla del servidor, semillas de los jugadores):
+     nadie, ni el servidor ni un jugador, puede escoger o predecir las manos. Al terminar la mano el
+     servidor revela su semilla y cada navegador recalcula el barajeo y comprueba su propia mano. */
+  const FAIR_BLOCKS = 8; // 8 bloques HMAC de 32 bytes = 64 números de 32 bits (se usan ~27)
+  const fairMessage = (room, handNo, clientMix, block) => `domino-ve|${room}|${handNo}|${clientMix}|${block}`;
+
+  /* Fisher–Yates usando una lista de enteros de 32 bits, sin sesgo (se descartan los que sesgarían). */
+  function deckFromWords(words) {
+    const a = fullSet();
+    let k = 0;
+    const next = n => {
+      const limit = Math.floor(0x100000000 / n) * n;
+      for (;;) {
+        if (k >= words.length) throw new Error('No alcanzaron los números para barajar');
+        const x = words[k++] >>> 0;
+        if (x < limit) return x % n;
+      }
+    };
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = next(i + 1);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
   /* ---------------- Fichas ---------------- */
   const pips = t => t.a + t.b;
   const isDouble = t => t.a === t.b;
@@ -220,6 +247,7 @@
 
   return {
     randomInt, shuffle, fullSet, newDeck, deal, sortHand, drawLots, lotKey,
+    FAIR_BLOCKS, fairMessage, deckFromWords,
     pips, isDouble, teamOf, partnerOf, nextSeat, handPips,
     emptyChain, ends, chainTiles, sidesFor, legalMoves, applyPlay, isBlocked, isCapicua,
     scoreHand, nextMano, aiChoose,

@@ -1,5 +1,6 @@
 'use strict';
 const Rules = require('../public/rules');
+const Fair = require('./fair');
 
 const TURN_MS = +process.env.TURN_MS || 35000; // tiempo para jugar
 const DISCONNECTED_TURN_MS = 6000; // si el jugador está desconectado, la máquina juega por él
@@ -33,6 +34,8 @@ class Room {
     this.cfg = { ...DEFAULT_CFG };
     this.chat = [];
     this.seq = 0;
+    this.prepareNextSeed();
+    this.handFair = null;
     this.resetMatch();
     this.timer = null;
     this.emptyTimer = null;
@@ -52,6 +55,23 @@ class Room {
     this.passes = 0;
     this.deadline = 0;
     this.nextAt = 0;
+  }
+
+  /* ---------------- barajeo verificable ---------------- */
+  // Semilla secreta para la próxima mano; su huella se publica ya, antes de que lleguen las de los jugadores.
+  prepareNextSeed() {
+    this.nextSeed = Fair.newSeed();
+    this.nextCommit = Fair.sha256(this.nextSeed);
+  }
+
+  // Cada jugador aporta su propia semilla aleatoria (la genera su navegador) para la próxima mano.
+  seed(pid, { seed }) {
+    const m = this.members.get(pid);
+    if (m && Fair.isClientSeed(seed)) m.seed = seed;
+  }
+
+  clientMix() {
+    return this.seats.map(s => (!s ? '-' : s.bot ? 'bot' : (this.members.get(s.pid)?.seed || '0'))).join('.');
   }
 
   /* ---------------- miembros ---------------- */
@@ -210,9 +230,12 @@ class Room {
       if (this.cfg.salida === 'sorteo') { sorteo = Rules.drawLots(); this.mano = sorteo.winner; }
     } else this.mano = Rules.nextMano(this.mano, this.lastResult, this.cfg.rotacion);
 
-    // 2) Barajeada (Fisher–Yates con azar criptográfico) y reparto de las 28 fichas, 7 a cada uno
+    // 2) Barajeada verificable (semilla del servidor + semillas de los jugadores) y reparto de las 28 fichas
     const first = this.mano >= 0 ? this.mano : 0;
-    const deck = Rules.newDeck();
+    const mix = this.clientMix();
+    const deck = Fair.deck(this.nextSeed, this.code, this.handNo, mix);
+    this.handFair = { seed: this.nextSeed, commit: this.nextCommit, mix, handNo: this.handNo, mode: this.cfg.reparto, first };
+    this.prepareNextSeed();
     this.hands = Rules.deal(deck, this.cfg.reparto, first).map(Rules.sortHand);
 
     // 3) Primera mano con la cochina: sale obligatoriamente quien tenga el doble seis, con él
@@ -397,6 +420,14 @@ class Room {
       turnTotal: TURN_MS,
       nextHandIn: this.phase === 'handEnd' && this.nextAt ? Math.max(0, this.nextAt - now) : 0,
       reactions: REACTIONS,
+      fair: {
+        nextCommit: this.nextCommit,
+        hand: this.handFair && this.phase !== 'lobby' ? {
+          commit: this.handFair.commit, mix: this.handFair.mix, handNo: this.handFair.handNo,
+          mode: this.handFair.mode, first: this.handFair.first, room: this.code,
+          seed: ended ? this.handFair.seed : null, // la semilla solo se revela al terminar la mano
+        } : null,
+      },
     };
   }
 

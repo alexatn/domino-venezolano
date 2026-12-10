@@ -2,6 +2,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const Room = require('./room');
 
@@ -12,11 +13,24 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
 
+/* Versión = huella de los archivos del juego. Si cambia (nuevo despliegue), los navegadores con la
+   versión vieja abierta se recargan solos al reconectar. */
+const VERSION = (() => {
+  const h = crypto.createHash('sha1');
+  for (const f of fs.readdirSync(PUB).sort()) h.update(f).update(fs.readFileSync(path.join(PUB, f)));
+  return h.digest('hex').slice(0, 10);
+})();
+const INDEX = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/__V__/g, VERSION);
+
 const server = http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
   if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
-  if (p === '/' || p.startsWith('/sala/')) p = '/index.html';
+  if (p === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(VERSION); }
+  if (p === '/' || p === '/index.html' || p.startsWith('/sala/')) {
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+    return res.end(INDEX);
+  }
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -41,6 +55,7 @@ const cleanPid = s => String(s || '').replace(/[^\w-]/g, '').slice(0, 40);
 
 io.on('connection', socket => {
   let room = null, pid = null;
+  socket.emit('hello', { version: VERSION });
 
   const enter = (r, d) => {
     if (room && room !== r) room.leave(pid);
@@ -66,7 +81,7 @@ io.on('connection', socket => {
     ack({ ok: true, code: r.code });
   });
 
-  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby' };
+  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby', seed: 'seed' };
   for (const [ev, fn] of Object.entries(actions)) {
     socket.on(ev, (d = {}, ack) => {
       if (!room) return typeof ack === 'function' && ack({ ok: false, error: 'No estás en una sala' });

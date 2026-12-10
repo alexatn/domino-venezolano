@@ -115,6 +115,7 @@ const L = {
   holdReveal: false, scoreOverride: null, animating: false, dragging: false, dirtyHand: false,
   deadline: 0, nextAt: 0, lastTick: -1, chatOpen: false, unread: 0, turnNotified: false, hinted: 0,
   order: [], flip: new Set(), manual: false, rotateMode: false,
+  seedFor: null, initial: null, fairRes: {},
 };
 if (!['numero', 'puntos', 'dobles'].includes(PREFS.sortMode)) PREFS.sortMode = 'numero';
 
@@ -916,6 +917,12 @@ async function applyState(st, fast) {
   if (!st.moves.length) { L.pending = null; if (L.targetsFor) hideTargets(); }
 
   document.body.classList.remove('home');
+  contributeSeed(st);
+  // guardar mi mano completa recién repartida para verificar el barajeo al final
+  const fh = st.fair && st.fair.hand;
+  if (fh && st.phase === 'playing' && st.you.seat >= 0 && st.hand.length === 7 && !st.chain.center && st.handNo === fh.handNo) {
+    L.initial = { key: `${st.code}-${fh.handNo}`, seat: st.you.seat, ids: st.hand.map(t => t.id) };
+  }
   closeModal('#homeModal');
 
   if (st.phase === 'lobby') {
@@ -968,6 +975,54 @@ async function applyState(st, fast) {
   renderMyHand();
   if (canAct()) notifyTurn();
   else L.turnNotified = false;
+}
+
+/* ---------- Barajeo verificable (lado del jugador) ---------- */
+const enc = s => new TextEncoder().encode(s);
+const toHex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+/* Aporta una semilla aleatoria propia después de ver la huella del servidor para la próxima mano. */
+function contributeSeed(st) {
+  if (!st.fair || st.fair.nextCommit === L.seedFor) return;
+  L.seedFor = st.fair.nextCommit;
+  socket.emit('seed', { seed: toHex(crypto.getRandomValues(new Uint8Array(16))) });
+}
+
+async function fairWords(seed, room, handNo, mix) {
+  const key = await crypto.subtle.importKey('raw', enc(seed), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const out = [];
+  for (let b = 0; b < Rules.FAIR_BLOCKS; b++) {
+    const d = new DataView(await crypto.subtle.sign('HMAC', key, enc(Rules.fairMessage(room, handNo, mix, b))));
+    for (let i = 0; i < 32; i += 4) out.push(d.getUint32(i));
+  }
+  return out;
+}
+
+/* Recalcula el barajeo con la semilla revelada y comprueba que todo cuadre. */
+async function verifyFair(st) {
+  const f = st.fair && st.fair.hand;
+  if (!f || !f.seed || !(window.crypto && crypto.subtle)) return null;
+  const key = `${st.code}-${f.handNo}`;
+  if (L.fairRes[key]) return L.fairRes[key];
+  const commitOk = toHex(await crypto.subtle.digest('SHA-256', enc(f.seed))) === f.commit;
+  const deck = Rules.deckFromWords(await fairWords(f.seed, f.room, f.handNo, f.mix));
+  const hands = Rules.deal(deck, f.mode, f.first).map(h => new Set(h.map(t => t.id)));
+  const handsOk = !st.reveal || st.reveal.every((h, s) => h.every(t => hands[s].has(t.id)));
+  let mineOk = null;
+  if (L.initial && L.initial.key === key) mineOk = L.initial.ids.length === 7 && L.initial.ids.every(id => hands[L.initial.seat].has(id));
+  const res = { ok: commitOk && handsOk && mineOk !== false, commitOk, handsOk, mineOk, commit: f.commit, seed: f.seed };
+  L.fairRes[key] = res;
+  return res;
+}
+
+function renderFairLine(el, res) {
+  if (!el) return;
+  if (!res) { el.className = 'fairline'; el.textContent = 'Verificando el barajeo…'; return; }
+  el.className = 'fairline ' + (res.ok ? 'ok' : 'bad');
+  el.textContent = res.ok
+    ? `✓ Barajeo verificado: la semilla revelada coincide con la huella publicada antes de repartir${res.mineOk ? ' y tu mano salió exactamente de ahí' : ''}. Nadie pudo trucar la repartida.`
+    : '✗ ¡Ojo! El barajeo no coincide con la huella publicada.';
+  el.title = `Huella publicada: ${res.commit}\nSemilla revelada: ${res.seed}`;
 }
 
 function notifyTurn() {
@@ -1073,6 +1128,13 @@ function showResult(st) {
     cards.appendChild(card);
   }
   if (r.bonus) body.querySelector('.rule-line').insertAdjacentText('beforeend', ` Más ${r.bonus} de capicúa (regla de casa).`);
+  const fkey = st.fair && st.fair.hand && st.fair.hand.seed ? `${st.code}-${st.fair.hand.handNo}` : null;
+  if (fkey) {
+    const fl = document.createElement('div');
+    body.appendChild(fl);
+    renderFairLine(fl, L.fairRes[fkey]);
+    if (!L.fairRes[fkey]) verifyFair(st).then(res => (res ? renderFairLine(fl, res) : fl.remove())).catch(() => fl.remove());
+  }
 
   btns.innerHTML = '';
   $('#nextInfo').textContent = '';
@@ -1272,6 +1334,15 @@ socket.on('state', st => {
   pump();
 });
 socket.on('toast', msg => toast(msg));
+/* Si se publicó una versión nueva del juego, recargar (se vuelve a la misma sala y puesto). */
+socket.on('hello', ({ version }) => {
+  const mine = document.documentElement.dataset.v;
+  if (!version || !mine || mine === '__V__' || version === mine) { sessionStorage.removeItem('domino-reload'); return; }
+  if (sessionStorage.getItem('domino-reload') === version) return; // evita recargar en bucle
+  sessionStorage.setItem('domino-reload', version);
+  toast('Hay una versión nueva del juego: actualizando…', 0);
+  setTimeout(() => location.reload(), 800);
+});
 socket.on('chatHistory', list => { $('#chatList').innerHTML = ''; list.forEach(m => addChat(m, false)); });
 socket.on('chat', m => addChat(m, true));
 socket.on('replaced', () => {

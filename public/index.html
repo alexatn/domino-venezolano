@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-v="__V__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Caveat:wght@600;700&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=__V__">
 </head>
 <body>
 <div id="app">
@@ -209,7 +209,8 @@
     </ul>
     <h3>La barajeada y el reparto</h3>
     <ul>
-      <li>Las fichas se revuelven con un algoritmo justo (Fisher–Yates con azar criptográfico): cualquier orden es igual de probable y nadie, ni el servidor, puede predecirlo.</li>
+      <li>Las fichas se revuelven con un algoritmo justo (Fisher–Yates sin sesgo): cualquier orden de las 28 fichas es igual de probable.</li>
+      <li><b>Barajeo verificable:</b> antes de repartir, el servidor publica la huella (SHA-256) de una semilla secreta, y el navegador de cada jugador aporta su propia semilla al azar. El barajeo sale de combinar todas (HMAC-SHA256), así que <b>ni el servidor ni ningún jugador puede escoger ni adivinar las manos</b>. Al terminar la mano se revela la semilla y tu navegador recalcula el barajeo y comprueba que tu mano salió exactamente de ahí (verás "✓ Barajeo verificado").</li>
       <li>Cada uno recibe <b>7 fichas</b>, <b>una a una</b> o <b>de 7 en 7</b> (lo escoge la mesa; las dos formas son igual de justas). Se reparten las 28: <b>no hay montón</b> y nunca se agarra.</li>
     </ul>
     <h3>La salida</h3>
@@ -236,8 +237,8 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/rules.js"></script>
-<script src="/layout.js"></script>
-<script src="/client.js"></script>
+<script src="/rules.js?v=__V__"></script>
+<script src="/layout.js?v=__V__"></script>
+<script src="/client.js?v=__V__"></script>
 </body>
 </html>

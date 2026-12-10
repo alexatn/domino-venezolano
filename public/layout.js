@@ -1,32 +1,42 @@
 /* Disposición de la línea de fichas en la mesa (serpentina). Compartido entre navegador y pruebas.
    Unidades: u = ancho de una ficha (una ficha mide 1u x 2u). El centro de la salida es (0,0).
    El brazo izquierdo crece hacia la izquierda y dobla hacia arriba; el derecho, hacia la derecha y abajo.
-   Reglas para que nunca se monten:
-   - Cada fila está a 2u de la anterior; al doblar, la ficha de la esquina va de pie.
-   - Los dobles van atravesados en la fila de la salida (menos justo antes de una curva). En las
-     filas que regresan van acostados en línea, para no quedar pegados a la fila vecina. */
+
+   Cómo se colocan, como en una mesa de verdad:
+   - En las filas, las fichas van acostadas y los DOBLES SIEMPRE ATRAVESADOS (de pie, cruzando la línea).
+   - Al llegar al borde la línea da vuelta en "U": dos fichas de pie, una tras otra, y la fila
+     siguiente regresa pegada al lado de la segunda.
+   - Las filas quedan a 3u una de otra, así un doble atravesado (que ocupa 2u de alto) nunca toca
+     a la fila de al lado: siempre queda al menos media ficha de aire. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Layout = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const ROW = 2;
+  const ROW = 3;
 
+  /* cur (fila):  { mode:'h', x, y, dx, vd }   x = borde abierto, y = línea de la fila
+     cur (curva): { mode:'v', x, y, dx, vd, ey } ey = borde abierto de la ficha de pie */
   function placeOn(cur, dbl, xmax) {
-    const { x, y, dx, vd, n } = cur;
-    if (Math.abs(x + dx * 2) > xmax) {
-      // esquina: ficha de pie pegada a la punta, la fila siguiente sale de su otro extremo
+    const { x, y, dx, vd } = cur;
+    const vr = vd > 0 ? 0 : 180; // ficha de pie: la punta que pega queda hacia la fila
+    if (cur.mode === 'v') {
+      // segunda ficha de pie de la curva; la fila nueva sale de su lado
       return {
-        pl: { x: x + dx * 0.5, y: y + vd * 0.5, w: 1, h: 2, r: vd > 0 ? 0 : 180 },
-        next: { x: x + dx, y: y + vd * ROW, dx: -dx, vd, n: 0 },
+        pl: { x: x + dx * 0.5, y: cur.ey + vd, w: 1, h: 2, r: vr, kind: 'turn' },
+        next: { mode: 'h', x, y: y + vd * ROW, dx: -dx, vd },
       };
     }
-    // atravesado solo en la fila de la salida y lejos de la curva; en las filas que regresan, el doble
-    // atravesado quedaría pegado a otro de la fila vecina, así que va acostado en línea
-    const crossed = dbl && y === 0 && n > 0 && Math.abs(x + dx * 3) <= xmax;
-    if (crossed) return { pl: { x: x + dx * 0.5, y, w: 1, h: 2, r: 0 }, next: { x: x + dx, y, dx, vd, n: n + 1 } };
-    return { pl: { x: x + dx, y, w: 2, h: 1, r: dx > 0 ? -90 : 90 }, next: { x: x + dx * 2, y, dx, vd, n: n + 1 } };
+    if (Math.abs(x + dx * 2) > xmax) {
+      // primera ficha de pie de la curva, pegada a la punta de la fila
+      return {
+        pl: { x: x + dx * 0.5, y: y + vd * 0.5, w: 1, h: 2, r: vr, kind: 'turn' },
+        next: { mode: 'v', x, y, dx, vd, ey: y + vd * 1.5 },
+      };
+    }
+    if (dbl) return { pl: { x: x + dx * 0.5, y, w: 1, h: 2, r: 0, kind: 'cross' }, next: { mode: 'h', x: x + dx, y, dx, vd } };
+    return { pl: { x: x + dx, y, w: 2, h: 1, r: dx > 0 ? -90 : 90, kind: 'line' }, next: { mode: 'h', x: x + dx * 2, y, dx, vd } };
   }
 
   /* chain: { center: {tile,l,r}, L: [{tile,near,far}], R: [...] }  isDouble: fn(tile) */
@@ -34,8 +44,8 @@
     const items = [];
     if (!chain || !chain.center) return { items, cur: null };
     const ct = chain.center.tile, d = isDouble(ct), half = d ? 0.5 : 1;
-    items.push({ id: ct.id, x: 0, y: 0, w: d ? 1 : 2, h: d ? 2 : 1, r: d ? 0 : -90, top: chain.center.l, bot: chain.center.r });
-    const cur = { L: { x: -half, y: 0, dx: -1, vd: -1, n: 99 }, R: { x: half, y: 0, dx: 1, vd: 1, n: 99 } };
+    items.push({ id: ct.id, x: 0, y: 0, w: d ? 1 : 2, h: d ? 2 : 1, r: d ? 0 : -90, kind: d ? 'cross' : 'line', top: chain.center.l, bot: chain.center.r });
+    const cur = { L: { mode: 'h', x: -half, y: 0, dx: -1, vd: -1 }, R: { mode: 'h', x: half, y: 0, dx: 1, vd: 1 } };
     for (const side of ['L', 'R']) {
       for (const e of chain[side]) {
         const { pl, next } = placeOn(cur[side], isDouble(e.tile), xmax);
@@ -47,7 +57,7 @@
   }
 
   /* Ancho de la serpentina según la forma de la mesa (más angosta en el celular en vertical). */
-  const xmaxFor = (w, h) => Math.max(4, Math.min(9, Math.floor(w / Math.max(1, h) * 6.5)));
+  const xmaxFor = (w, h) => Math.max(4, Math.min(10, Math.floor(w / Math.max(1, h) * 5)));
 
   return { ROW, placeOn, compute, xmaxFor };
 });

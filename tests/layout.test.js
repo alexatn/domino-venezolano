@@ -53,18 +53,27 @@ function check(chain, xmax) {
   }
   // cada ficha cabe dentro del ancho de la mesa (la esquina puede salir 1u)
   for (const it of items) assert.ok(Math.abs(it.x) + it.w / 2 <= xmax + 1 + EPS);
+  // los dobles en las filas van siempre atravesados (de pie, cruzando la línea)
+  const tilesById = new Map(R.chainTiles(chain).map(t => [t.id, t]));
+  for (const it of items) {
+    if (R.isDouble(tilesById.get(it.id)) && it.kind !== 'turn') {
+      assert.equal(it.kind, 'cross', `el doble ${it.id} debe ir atravesado`);
+      assert.ok(it.w === 1 && it.h === 2 && it.r === 0, `el doble ${it.id} debe ir de pie`);
+    }
+    if (it.kind === 'line') assert.ok(it.w === 2 && it.h === 1, 'las fichas en fila van acostadas');
+  }
   assert.equal(idx.size, items.length);
   return items;
 }
 
 test('las fichas en la mesa nunca se montan ni se pegan de más, en cualquier ancho de mesa', () => {
   let n = 0;
-  for (const chain of boards(400)) for (let xmax = 4; xmax <= 9; xmax++) { check(chain, xmax); n++; }
+  for (const chain of boards(400)) for (let xmax = 4; xmax <= 10; xmax++) { check(chain, xmax); n++; }
   assert.ok(n > 10000);
 });
 
 test('agregar una ficha nunca mueve las que ya estaban (la línea no se reacomoda sola)', () => {
-  for (let xmax = 4; xmax <= 9; xmax++) {
+  for (let xmax = 4; xmax <= 10; xmax++) {
     let prev = null;
     for (const chain of boards(60)) {
       const items = Layout.compute(chain, xmax, R.isDouble).items;
