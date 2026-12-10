@@ -335,8 +335,7 @@ function nextWeekday(iso) {
 function defaultPlan() {
   const d = new Date(`${todayVE()}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
-  // todo el mismo día: 5 jornadas en la mañana (8:00–12:30) y la final en la tarde (2:10–5:00)
-  return { start: nextWeekday(d.toISOString().slice(0, 10)).toISOString().slice(0, 10), slots: ['08:00', '08:50', '09:40', '10:30', '11:20', '14:10'], leagueMin: 45, finalMin: 75, place: 'En línea (cada uno desde su PC) o en la mesa' };
+  return { start: nextWeekday(d.toISOString().slice(0, 10)).toISOString().slice(0, 10), slots: ['10:00', '15:00'], leagueMin: 45, finalMin: 75, place: 'En línea (cada uno desde su PC) o en la mesa' };
 }
 
 function scheduleAll(t, plan = {}) {

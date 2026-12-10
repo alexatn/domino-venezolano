@@ -35,11 +35,11 @@ class TournamentService {
     this.t = await this.store.get(KEY);
     if (!this.t) this.t = restoreFromSeed();
     if (!this.t) return;
-    // calendario de todo el viernes: si aún no se sorteó y tiene el horario viejo, se actualiza
+    // se deshace el ajuste de "todo el viernes": vuelve el horario de una jornada en la mañana y otra en la tarde
     const plan = this.t.cfg.plan;
-    if (!this.t.league && plan && plan.slots.join() === '10:00,15:00') {
-      this.t.cfg.plan = { ...plan, slots: T.defaultPlan().slots };
-      this.t.log.push({ at: new Date().toISOString(), text: 'Horario ajustado: todo el viernes (liga en la mañana, final en la tarde)' });
+    if (!this.t.league && plan && plan.slots.join() === '08:00,08:50,09:40,10:30,11:20,14:10') {
+      this.t.cfg.plan = { ...plan, slots: ['10:00', '15:00'] };
+      this.t.log.push({ at: new Date().toISOString(), text: 'Horario restablecido: viernes, lunes y martes (10:00 y 3:00)' });
     }
     T.rebuild(this.t);
     await this.save();
