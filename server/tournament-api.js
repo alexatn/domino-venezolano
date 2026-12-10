@@ -5,6 +5,24 @@ const T = require('./tournament');
 
 const KEY = 'torneo:actual';
 
+/* Si el servidor arranca sin torneo guardado (p. ej. se borró el archivo temporal antes de conectar la
+   base de datos), se restauran las inscripciones desde server/seed-torneo.json. */
+function restoreFromSeed() {
+  let s;
+  try { s = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'seed-torneo.json'), 'utf8')); } catch { return null; }
+  const at = new Date().toISOString();
+  const t = {
+    v: 2, id: require('crypto').randomBytes(6).toString('hex'), name: s.name, createdAt: s.createdAt || at, updatedAt: at,
+    status: 'inscripcion', registrationOpen: true,
+    cfg: { ...JSON.parse(JSON.stringify(T.DEFAULT_CFG)), plan: s.plan || T.defaultPlan() },
+    admin: s.admin, sessions: [], pairs: s.pairs.map(p => ({ ...p, contact: '' })),
+    league: null, final: null, third: null, champion: null,
+    log: [{ at, text: `Se restauraron las ${s.pairs.length} parejas inscritas` }],
+  };
+  console.log(`Torneo restaurado desde el respaldo: "${t.name}" (${t.pairs.length} parejas)`);
+  return t;
+}
+
 class TournamentService {
   constructor(store, { openRoom }) {
     this.store = store;
@@ -15,7 +33,16 @@ class TournamentService {
 
   async load() {
     this.t = await this.store.get(KEY);
-    if (this.t) T.rebuild(this.t);
+    if (!this.t) this.t = restoreFromSeed();
+    if (!this.t) return;
+    // calendario de todo el viernes: si aún no se sorteó y tiene el horario viejo, se actualiza
+    const plan = this.t.cfg.plan;
+    if (!this.t.league && plan && plan.slots.join() === '10:00,15:00') {
+      this.t.cfg.plan = { ...plan, slots: T.defaultPlan().slots };
+      this.t.log.push({ at: new Date().toISOString(), text: 'Horario ajustado: todo el viernes (liga en la mañana, final en la tarde)' });
+    }
+    T.rebuild(this.t);
+    await this.save();
   }
 
   save() {

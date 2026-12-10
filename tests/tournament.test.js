@@ -223,20 +223,21 @@ test('programar fechas por partida y por jornada', () => {
   assert.throws(() => T.scheduleRound(t, 9, { date: 'x' }), /No existe/);
 });
 
-test('horario automático: viernes 11/12, jornada en la mañana y otra en la tarde, saltando el fin de semana', () => {
+test('horario automático por defecto: todo el viernes 11/12, liga en la mañana y final en la tarde', () => {
   const t = mk(6);
-  T.configure(t, { plan: { start: '2026-12-11', slots: ['10:00', '15:00'], leagueMin: 45, finalMin: 75, place: 'En línea' } });
   T.generateLeague(t);
-  T.scheduleAll(t, { start: '2026-12-11' });
+  T.scheduleAll(t, { start: '2026-12-11', slots: T.defaultPlan().slots });
   const dates = t.league.jornadas.map(j => j.matches[0].date);
   assert.deepEqual(dates, [
-    'Viernes 11/12 · 10:00 a 10:45', 'Viernes 11/12 · 3:00 a 3:45',
-    'Lunes 14/12 · 10:00 a 10:45', 'Lunes 14/12 · 3:00 a 3:45',
-    'Martes 15/12 · 10:00 a 10:45',
+    'Viernes 11/12 · 8:00 a 8:45', 'Viernes 11/12 · 8:50 a 9:35', 'Viernes 11/12 · 9:40 a 10:25',
+    'Viernes 11/12 · 10:30 a 11:15', 'Viernes 11/12 · 11:20 a 12:05',
   ]);
   assert.ok(t.league.jornadas.every(j => j.matches.every(m => m.date === j.matches[0].date)), 'las 3 partidas de la jornada a la vez');
-  assert.equal(t.final.date, 'Martes 15/12 · 3:00 a 4:15');
+  assert.equal(t.final.date, 'Viernes 11/12 · 2:10 a 3:25');
   assert.equal(t.third.date, t.final.date);
+  // con 2 horas por día, se reparte en varios días saltando el fin de semana
+  T.scheduleAll(t, { start: '2026-12-11', slots: ['10:00', '15:00'] });
+  assert.deepEqual(t.league.jornadas.map(j => j.matches[0].date.split(' · ')[0]), ['Viernes 11/12', 'Viernes 11/12', 'Lunes 14/12', 'Lunes 14/12', 'Martes 15/12']);
   // cada horario cae dentro del horario de trabajo (8:00–12:30 y 14:10–17:00)
   const inWork = (a, b) => (a >= 480 && b <= 750) || (a >= 850 && b <= 1020);
   const plan = t.cfg.plan;

@@ -1,0 +1,66 @@
+{
+  "name": "Copa Domino NARNIA",
+  "createdAt": "2026-12-10T20:48:09.489Z",
+  "pairs": [
+    {
+      "id": "5971b365cba9",
+      "name": "Los Extraterrestres",
+      "p1": "Joyce",
+      "p2": "Gustavo",
+      "createdAt": "2026-12-10T20:49:31.253Z"
+    },
+    {
+      "id": "5f5824de68c6",
+      "name": "Team Las Malas",
+      "p1": "Lorena",
+      "p2": "Yuri",
+      "createdAt": "2026-12-10T20:50:01.507Z"
+    },
+    {
+      "id": "0760fc67a696",
+      "name": "Melon y Melames",
+      "p1": "Elio",
+      "p2": "Alejandro",
+      "createdAt": "2026-12-10T20:50:26.225Z"
+    },
+    {
+      "id": "f150bb8f0cd1",
+      "name": "Los Mentirosos",
+      "p1": "Haldrim",
+      "p2": "Luis",
+      "createdAt": "2026-12-10T20:52:23.380Z"
+    },
+    {
+      "id": "76ca3899ee50",
+      "name": "Los cascabolas",
+      "p1": "Pablo",
+      "p2": "Gian",
+      "createdAt": "2026-12-10T20:54:21.443Z"
+    },
+    {
+      "id": "9ef3c6c64904",
+      "name": "Todas Mientes",
+      "p1": "Antonio",
+      "p2": "Edder",
+      "createdAt": "2026-12-10T20:54:51.186Z"
+    }
+  ],
+  "admin": {
+    "salt": "34db9982ff2b9cdfaf842032b0b179b1",
+    "hash": "e740e74caf3418eca82a3185f1cd38f059b7beaee38580ec6790b2f8b0ac002b6e69b8b28112f2fc10385d3cefe2ec1ac29cabe76807ecee491a1e9d3a8c9d23"
+  },
+  "plan": {
+    "start": "2026-12-11",
+    "slots": [
+      "08:00",
+      "08:50",
+      "09:40",
+      "10:30",
+      "11:20",
+      "14:10"
+    ],
+    "leagueMin": 45,
+    "finalMin": 75,
+    "place": "En línea (cada uno desde su PC) o en la mesa"
+  }
+}
