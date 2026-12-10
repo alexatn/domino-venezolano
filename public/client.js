@@ -116,6 +116,7 @@ const L = {
   deadline: 0, nextAt: 0, lastTick: -1, chatOpen: false, unread: 0, turnNotified: false, hinted: 0,
   order: [], flip: new Set(), manual: false, rotateMode: false,
   seedFor: null, initial: null, fairRes: {},
+  notes: {}, myNoteUrl: null, rec: null, wantRec: false,
 };
 if (!['numero', 'puntos', 'dobles'].includes(PREFS.sortMode)) PREFS.sortMode = 'numero';
 
@@ -422,10 +423,12 @@ function updateHeader(bump) {
   $('#handInfo').innerHTML = `${V.phase === 'lobby' ? 'Sala de espera' : 'Mano ' + Math.max(1, V.handNo)} · a <b id="targetLbl">${V.cfg.target}</b>`;
 }
 
-function bubble(pos, text, loud = false) {
+function bubble(pos, text, loud = false, cls = '') {
   const b = seatEls[pos].bubble;
   b.textContent = text;
   b.classList.toggle('loud', loud);
+  b.classList.toggle('voice', cls === 'voice');
+  b.classList.toggle('note', cls === 'note');
   b.classList.add('show');
   clearTimeout(b._t);
   b._t = setTimeout(() => b.classList.remove('show'), Math.min(4500, 1600 + text.length * 40));
@@ -456,10 +459,10 @@ function callout(text, sub) {
 }
 
 /* Lo dice en voz alta (voz del navegador en español), si el sonido está activo. */
-function say(text) {
+function say(text, cut = true) {
   if (!Snd.on || !('speechSynthesis' in window)) return;
   try {
-    speechSynthesis.cancel();
+    if (cut) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     u.voice = voices.find(v => /es[-_](VE|CO|MX|US|419)/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang)) || null;
@@ -917,6 +920,7 @@ async function applyState(st, fast) {
   if (!st.moves.length) { L.pending = null; if (L.targetsFor) hideTargets(); }
 
   document.body.classList.remove('home');
+  $('#btnVoice').hidden = false;
   contributeSeed(st);
   // guardar mi mano completa recién repartida para verificar el barajeo al final
   const fh = st.fair && st.fair.hand;
@@ -1276,15 +1280,27 @@ function addChat(m, live) {
   else {
     const b = document.createElement('b');
     b.textContent = m.name;
-    d.append(b, document.createTextNode(m.text));
+    if (m.voice || m.kind === 'voicenote') b.insertAdjacentHTML('beforeend', `<span class="vtag">${m.kind === 'voicenote' ? '🎤 nota de voz' : '🔊 con voz'}</span>`);
+    d.append(b, document.createTextNode(m.kind === 'voicenote' ? '' : m.text));
+    // nota de voz: botón para volver a oírla (solo si llegó mientras estabas en la sala)
+    const url = m.kind === 'voicenote' && (m.pid === PREFS.pid ? L.myNoteUrl : L.notes[m.pid]);
+    if (url) {
+      const p = document.createElement('button');
+      p.className = 'play'; p.type = 'button'; p.textContent = '▶ Escuchar';
+      p.onclick = () => new Audio(url).play().catch(() => {});
+      d.appendChild(p);
+    } else if (m.kind === 'voicenote') d.appendChild(document.createTextNode('mandó una nota de voz'));
   }
   list.appendChild(d);
   while (list.children.length > 80) list.firstChild.remove();
   list.scrollTop = list.scrollHeight;
   if (!live || m.kind === 'sys') return;
+  if (m.voice) say(m.text, false); // la escuchan todos, incluido quien la mandó
   if (V && V.phase !== 'lobby' && m.seat >= 0) {
     const pos = posOf(m.seat);
-    if (m.kind === 'react') floatEmoji(pos, m.text); else bubble(pos, m.text);
+    if (m.kind === 'react') floatEmoji(pos, m.text);
+    else if (m.kind === 'voicenote') bubble(pos, 'Nota de voz…', true, 'note');
+    else bubble(pos, m.text, !!m.voice, m.voice ? 'voice' : '');
   }
   if (m.pid !== PREFS.pid) {
     Snd.pop();
@@ -1317,6 +1333,92 @@ function buildChat() {
 }
 
 /* =========================================================
+   Frases con voz y notas de voz (las oyen todos en la sala)
+   ========================================================= */
+const VOICE_PHRASES = [
+  '¡Vamos coño, así se juega!', '¡Pégate esa!', '¡Tranca esa vaina!', '¡Ahí te va!', '¡Epa, epa, epa!',
+  '¡Juega rápido, vale!', '¡Esa no la viste venir!', '¡Paso, compadre!', '¡Capicúa, papá!', '¡Mosca con esa!',
+  '¡Qué mano tan mala, chamo!', '¡Zapatero, zapatero!', '¡Buena, compañero!', '¡Se puso bueno esto!', '¡No me jodas!',
+];
+
+function setVoicePop(open) {
+  $('#voicePop').hidden = !open;
+  $('#btnVoice').classList.toggle('on', open);
+}
+
+function sayToAll(text) {
+  text = String(text || '').trim();
+  if (!text) return;
+  socket.emit('chat', { text, voice: true });
+}
+
+async function startRec() {
+  if (L.rec) return;
+  L.wantRec = true;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return toast('Tu navegador no permite grabar audio');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { return toast('No se pudo usar el micrófono: permite el acceso en el navegador', 3500); }
+  if (!L.wantRec) { stream.getTracks().forEach(t => t.stop()); return; } // soltó antes de que arrancara
+  const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+  const chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    const dur = Date.now() - L.rec.t0;
+    L.rec = null;
+    updateMic();
+    if (dur < 500) return toast('Muy cortica: mantén presionado mientras hablas', 2200);
+    const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
+    if (blob.size > 190000) return toast('La nota quedó muy pesada, intenta más corta');
+    if (L.myNoteUrl) URL.revokeObjectURL(L.myNoteUrl);
+    L.myNoteUrl = URL.createObjectURL(blob);
+    socket.emit('voiceNote', { mime: blob.type, data: await blob.arrayBuffer() }, res => {
+      toast(res && res.ok ? 'Nota de voz enviada a la mesa' : (res && res.error) || 'No se pudo enviar', 2000);
+    });
+  };
+  L.rec = { mr, t0: Date.now(), timer: setTimeout(stopRec, 6000) };
+  mr.start();
+  updateMic();
+  Snd.tick();
+}
+
+function stopRec() {
+  L.wantRec = false;
+  if (!L.rec) return;
+  clearTimeout(L.rec.timer);
+  if (L.rec.mr.state !== 'inactive') L.rec.mr.stop();
+}
+
+function updateMic() {
+  const b = $('#btnMic');
+  b.classList.toggle('rec', !!L.rec);
+  b.querySelector('span').textContent = L.rec ? 'Grabando… suelta para enviar' : 'Mantén presionado para grabar una nota de voz (máx. 6 s)';
+}
+
+function buildVoice() {
+  const box = $('#voicePhrases');
+  VOICE_PHRASES.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = t;
+    b.onclick = () => sayToAll(t);
+    box.appendChild(b);
+  });
+  $('#voiceForm').addEventListener('submit', e => {
+    e.preventDefault();
+    sayToAll($('#voiceInput').value);
+    $('#voiceInput').value = '';
+  });
+  $('#btnVoice').addEventListener('click', () => setVoicePop($('#voicePop').hidden));
+  $('#voiceClose').addEventListener('click', () => setVoicePop(false));
+  const mic = $('#btnMic');
+  mic.addEventListener('pointerdown', e => { e.preventDefault(); mic.setPointerCapture(e.pointerId); startRec(); });
+  for (const ev of ['pointerup', 'pointercancel']) mic.addEventListener(ev, stopRec);
+  mic.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* =========================================================
    Conexión y salas
    ========================================================= */
 const socket = io({ transports: ['websocket', 'polling'] });
@@ -1345,6 +1447,15 @@ socket.on('hello', ({ version }) => {
 });
 socket.on('chatHistory', list => { $('#chatList').innerHTML = ''; list.forEach(m => addChat(m, false)); });
 socket.on('chat', m => addChat(m, true));
+socket.on('voiceNote', n => {
+  const blob = new Blob([n.data], { type: n.mime });
+  if (L.notes[n.pid]) URL.revokeObjectURL(L.notes[n.pid]);
+  L.notes[n.pid] = URL.createObjectURL(blob);
+  if (!Snd.on) return toast(`${n.name} mandó una nota de voz (tienes el sonido apagado)`, 2500);
+  const a = new Audio(L.notes[n.pid]);
+  a.volume = 1;
+  a.play().catch(() => toast(`${n.name} mandó una nota de voz: tócala en el chat para oírla`, 3000));
+});
 socket.on('replaced', () => {
   currentCode = null;
   resetClient();
@@ -1356,6 +1467,8 @@ function resetClient() {
   clearBoard();
   closeModals();
   setChat(false);
+  setVoicePop(false);
+  $('#btnVoice').hidden = true;
   renderSeats(); renderHands();
 }
 
@@ -1502,6 +1615,7 @@ window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = request
    ========================================================= */
 buildSeats();
 buildChat();
+buildVoice();
 $('#btnSound').classList.toggle('muted', !Snd.on);
 requestAnimationFrame(timerLoop);
 {

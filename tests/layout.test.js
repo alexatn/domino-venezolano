@@ -51,16 +51,30 @@ function check(chain, xmax) {
       assert.ok(Math.max(gx, gy) >= 0.5 - EPS, `${a.id} y ${b.id} quedan pegadas o montadas sin ser vecinas (xmax ${xmax}) gx=${gx} gy=${gy}`);
     }
   }
-  // cada ficha cabe dentro del ancho de la mesa (la esquina puede salir 1u)
-  for (const it of items) assert.ok(Math.abs(it.x) + it.w / 2 <= xmax + 1 + EPS);
-  // los dobles en las filas van siempre atravesados (de pie, cruzando la línea)
+  // cada ficha cabe dentro del ancho de la mesa (si un doble cae en el borde, un doble o la curva pueden salir hasta 2u)
+  for (const it of items) assert.ok(Math.abs(it.x) + it.w / 2 <= xmax + 2 + EPS);
+  // REGLA DEL DOBLE: todo doble va atravesado a la línea y centrado: cada vecina se pega justo en su mitad
   const tilesById = new Map(R.chainTiles(chain).map(t => [t.id, t]));
+  const byId = new Map(items.map(it => [it.id, it]));
   for (const it of items) {
-    if (R.isDouble(tilesById.get(it.id)) && it.kind !== 'turn') {
-      assert.equal(it.kind, 'cross', `el doble ${it.id} debe ir atravesado`);
-      assert.ok(it.w === 1 && it.h === 2 && it.r === 0, `el doble ${it.id} debe ir de pie`);
-    }
     if (it.kind === 'line') assert.ok(it.w === 2 && it.h === 1, 'las fichas en fila van acostadas');
+    if (!R.isDouble(tilesById.get(it.id))) continue;
+    assert.equal(it.kind, 'cross', `el doble ${it.id} debe ir atravesado (xmax ${xmax})`);
+    const vertical = it.h > it.w;
+    for (const other of items) {
+      if (!neighbors.has(`${it.id}|${other.id}`)) continue;
+      // de la vecina se mide la mitad que pega con el doble (la más cercana a su centro)
+      const o = byId.get(other.id);
+      const halves = o.h > o.w
+        ? [{ x: o.x, y: o.y - 0.5, w: 1, h: 1 }, { x: o.x, y: o.y + 0.5, w: 1, h: 1 }]
+        : o.w > o.h ? [{ x: o.x - 0.5, y: o.y, w: 1, h: 1 }, { x: o.x + 0.5, y: o.y, w: 1, h: 1 }] : [o];
+      const half = halves.reduce((b, h) => (Math.hypot(h.x - it.x, h.y - it.y) < Math.hypot(b.x - it.x, b.y - it.y) ? h : b));
+      const A = rect(it), B = rect(half);
+      const [lo, hi] = vertical ? [Math.max(A.t, B.t), Math.min(A.b, B.b)] : [Math.max(A.l, B.l), Math.min(A.r, B.r)];
+      // la vecina toca el lado largo del doble (no su punta) y en el centro
+      assert.ok(hi - lo > 0.5 - EPS, `${other.id} debe pegar al lado largo del doble ${it.id}`);
+      assert.ok(Math.abs((lo + hi) / 2 - (vertical ? it.y : it.x)) < EPS, `${other.id} no está centrada en el doble ${it.id} (xmax ${xmax})`);
+    }
   }
   assert.equal(idx.size, items.length);
   return items;

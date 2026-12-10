@@ -367,14 +367,34 @@ class Room {
   }
   sys(text) { this.pushChat({ kind: 'sys', text }); }
 
-  chatMsg(pid, { text }) {
+  chatMsg(pid, { text, voice }) {
     const m = this.members.get(pid);
     const now = Date.now();
     if (!m || now - m.lastChat < 350) return;
-    text = String(text || '').trim().slice(0, 200);
+    text = String(text || '').trim().slice(0, voice ? 120 : 200);
     if (!text) return;
+    // frase con voz: todos la escuchan en voz alta; máximo una cada 2,5 s por persona
+    if (voice) {
+      if (now - (m.lastVoice || 0) < 2500) return 'Espera un momentico antes de mandar otra frase con voz';
+      m.lastVoice = now;
+    }
     m.lastChat = now;
-    this.pushChat({ kind: 'msg', name: m.name, seat: m.seat, pid, text });
+    this.pushChat({ kind: 'msg', name: m.name, seat: m.seat, pid, text, voice: !!voice });
+  }
+
+  /* Nota de voz grabada (hasta ~6 s). Se reenvía a todos los de la sala y no se guarda. */
+  voiceNote(pid, { mime, data }) {
+    const m = this.members.get(pid);
+    const now = Date.now();
+    if (!m) return;
+    const size = data && (data.byteLength ?? data.length);
+    if (!(Buffer.isBuffer(data) || data instanceof ArrayBuffer) || !size) return 'Nota de voz inválida';
+    if (size > 200000) return 'La nota de voz es muy larga';
+    if (typeof mime !== 'string' || mime.length > 80 || !/^audio\/[\w.+-]+(;[\w=.,\s-]*)?$/.test(mime)) return 'Formato de audio no soportado';
+    if (now - (m.lastVoice || 0) < 3000) return 'Espera un momentico antes de mandar otra nota de voz';
+    m.lastVoice = now;
+    for (const o of this.members.values()) if (o.connected && o.pid !== pid) o.socket.emit('voiceNote', { name: m.name, seat: m.seat, pid, mime, data });
+    this.pushChat({ kind: 'voicenote', name: m.name, seat: m.seat, pid, text: 'mandó una nota de voz' });
   }
 
   react(pid, { emoji }) {

@@ -81,7 +81,7 @@ io.on('connection', socket => {
     ack({ ok: true, code: r.code });
   });
 
-  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby', seed: 'seed' };
+  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby', seed: 'seed', voiceNote: 'voiceNote' };
   for (const [ev, fn] of Object.entries(actions)) {
     socket.on(ev, (d = {}, ack) => {
       if (!room) return typeof ack === 'function' && ack({ ok: false, error: 'No estás en una sala' });
