@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const Room = require('./room');
+const { createStore } = require('./store');
+const TournamentApi = require('./tournament-api');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, '..', 'public');
@@ -21,15 +23,26 @@ const VERSION = (() => {
   return h.digest('hex').slice(0, 10);
 })();
 const INDEX = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/__V__/g, VERSION);
+const TORNEO = fs.readFileSync(path.join(PUB, 'torneo.html'), 'utf8').replace(/__V__/g, VERSION);
 
-const server = http.createServer((req, res) => {
+let tournament = null; // servicio del torneo (se crea al arrancar, cuando el almacenamiento está listo)
+
+const server = http.createServer(async (req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
   if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
   if (p === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(VERSION); }
+  if (p.startsWith('/api/torneo')) {
+    if (!tournament) { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end('{"ok":false,"error":"Arrancando, intenta en unos segundos"}'); }
+    return TournamentApi.handle(tournament, req, res, p);
+  }
   if (p === '/' || p === '/index.html' || p.startsWith('/sala/')) {
     res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
     return res.end(INDEX);
+  }
+  if (p === '/torneo' || p === '/torneo/' || p === '/torneo.html') {
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+    return res.end(TORNEO);
   }
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
@@ -81,7 +94,7 @@ io.on('connection', socket => {
     ack({ ok: true, code: r.code });
   });
 
-  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby', seed: 'seed', voiceNote: 'voiceNote' };
+  const actions = { sit: 'sit', addBot: 'addBot', removeSeat: 'removeSeat', setCfg: 'setCfg', start: 'start', next: 'next', play: 'play', chat: 'chatMsg', react: 'react', toLobby: 'toLobby', seed: 'seed', voiceNote: 'voiceNote', claim: 'claim' };
   for (const [ev, fn] of Object.entries(actions)) {
     socket.on(ev, (d = {}, ack) => {
       if (!room) return typeof ack === 'function' && ack({ ok: false, error: 'No estás en una sala' });
@@ -96,4 +109,28 @@ io.on('connection', socket => {
   socket.on('disconnect', () => { if (room) room.disconnect(pid, socket.id); });
 });
 
+/* Sala ligada a un partido del torneo: Pareja 1 (asientos 0 y 2) = pareja A, Pareja 2 = pareja B.
+   Sin bots; al terminar la partida con los 4 jugadores humanos, el resultado se guarda solo. */
+function openMatchRoom(m, meta) {
+  const existing = m.room && rooms.get(m.room);
+  if (existing && existing.match && existing.match.id === m.id && existing.match.a === m.a && existing.match.b === m.b) return existing.code;
+  const r = new Room(newCode(), rm => rooms.delete(rm.code));
+  const pub = p => (p ? { name: p.name, p1: p.p1, p2: p.p2 } : null); // sin datos de contacto
+  r.match = { id: m.id, a: m.a, b: m.b, title: meta.title, pairA: pub(meta.pairA), pairB: pub(meta.pairB) };
+  r.cfg.target = meta.target;
+  r.onMatchEnd = (winnerTeam, scores) => tournament && tournament.fromRoom(m.id, m.a, m.b, winnerTeam, scores);
+  r.emptyTimer = setTimeout(() => { if (!r.members.size) r.destroy(); }, 30 * 60 * 1000);
+  rooms.set(r.code, r);
+  return r.code;
+}
+
 server.listen(PORT, () => console.log(`Dominó venezolano escuchando en http://localhost:${PORT}`));
+
+createStore()
+  .then(async store => {
+    const svc = new TournamentApi.TournamentService(store, { openRoom: openMatchRoom });
+    await svc.load();
+    tournament = svc;
+    console.log(`Torneo: ${svc.t ? `"${svc.t.name}" (${svc.t.pairs.length} parejas, ${svc.t.status})` : 'ninguno todavía'}`);
+  })
+  .catch(e => console.error('No se pudo iniciar el almacenamiento del torneo:', e));

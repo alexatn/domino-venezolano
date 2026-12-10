@@ -1,3 +1,9 @@
+databases:
+  - name: domino-db
+    plan: free
+    databaseName: domino
+    user: domino
+
 services:
   - type: web
     name: domino-venezolano
@@ -10,3 +16,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: domino-db
+          property: connectionString

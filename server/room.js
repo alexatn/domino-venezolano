@@ -74,6 +74,59 @@ class Room {
     return this.seats.map(s => (!s ? '-' : s.bot ? 'bot' : (this.members.get(s.pid)?.seed || '0'))).join('.');
   }
 
+  /* ---------------- partidas del torneo: identificación de los jugadores ----------------
+     Cada uno de los 4 inscritos tiene su puesto fijo: pareja A en 0 y 2, pareja B en 1 y 3.
+     Desde cualquier computadora, la persona dice quién es ("Soy ..."); cada nombre lo puede
+     tomar una sola computadora a la vez, y la identidad queda ligada a ese navegador. */
+  matchPlayers() {
+    const A = this.match.pairA || {}, B = this.match.pairB || {};
+    return [
+      { key: 'a1', name: A.p1, pair: A.name, seat: 0 }, { key: 'b1', name: B.p1, pair: B.name, seat: 1 },
+      { key: 'a2', name: A.p2, pair: A.name, seat: 2 }, { key: 'b2', name: B.p2, pair: B.name, seat: 3 },
+    ];
+  }
+
+  claimer(key) { return [...this.members.values()].find(m => m.claim === key) || null; }
+
+  /* Si escribió su nombre al entrar, se reconoce solo (nombre completo, o primer nombre si no se repite). */
+  autoClaimKey(name) {
+    const n = s => String(s || '').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const ps = this.matchPlayers().filter(p => !this.claimer(p.key));
+    const full = ps.filter(p => n(p.name) === n(name));
+    if (full.length === 1) return full[0].key;
+    const first = ps.filter(p => n(p.name).split(' ')[0] === n(name).split(' ')[0]);
+    return first.length === 1 ? first[0].key : null;
+  }
+
+  claim(pid, { key }) {
+    const m = this.members.get(pid);
+    if (!this.match || !m) return;
+    if (this.phase !== 'lobby') return 'La partida ya empezó';
+    const p = this.matchPlayers().find(x => x.key === key);
+    if (!p) return 'Ese jugador no está en esta partida';
+    const other = this.claimer(key);
+    if (other && other.pid !== pid) {
+      if (other.connected) return `${p.name} ya entró desde otra computadora`;
+      other.claim = null;
+      if (other.seat >= 0) { this.seats[other.seat] = null; other.seat = -1; }
+    }
+    if (m.seat >= 0) this.seats[m.seat] = null;
+    const occ = this.seats[p.seat];
+    if (occ && occ.pid && occ.pid !== pid) { const o = this.members.get(occ.pid); if (o) { o.seat = -1; o.claim = null; } }
+    this.seats[p.seat] = { pid };
+    m.seat = p.seat; m.claim = key; m.name = p.name;
+    this.sys(`${p.name} se identificó (pareja ${p.pair})`);
+    this.broadcast();
+  }
+
+  /* ¿Están los 4 inscritos, cada uno en su puesto? (requisito para empezar y para guardar el resultado) */
+  matchReady() {
+    return this.matchPlayers().every(p => {
+      const s = this.seats[p.seat];
+      return s && !s.bot && this.members.get(s.pid)?.claim === p.key;
+    });
+  }
+
   /* ---------------- miembros ---------------- */
   seatName(i) {
     const s = this.seats[i];
@@ -85,17 +138,22 @@ class Room {
     let m = this.members.get(pid);
     if (m) {
       if (m.socket && m.socket.id !== socket.id) m.socket.emit('replaced');
-      m.socket = socket; m.connected = true; m.name = name || m.name;
+      m.socket = socket; m.connected = true;
+      if (!m.claim) m.name = name || m.name; // si ya se identificó en el torneo, conserva el nombre inscrito
       clearTimeout(m.discTimer);
     } else {
       m = { pid, name, socket, connected: true, seat: -1, lastChat: 0 };
       this.members.set(pid, m);
       if (!this.host) this.host = pid;
-      if (this.phase === 'lobby') {
+      if (this.phase === 'lobby' && !this.match) {
         const free = this.seats.findIndex(s => !s);
         if (free >= 0) { this.seats[free] = { pid }; m.seat = free; }
       }
-      this.sys(`${name} entró a la sala${m.seat < 0 ? ' (mirando)' : ''}`);
+      this.sys(`${name} entró a la sala${m.seat < 0 && !this.match ? ' (mirando)' : ''}`);
+      if (this.match && this.phase === 'lobby') {
+        const key = this.autoClaimKey(name);
+        if (key) this.claim(pid, { key });
+      }
     }
     clearTimeout(this.emptyTimer);
     socket.join(this.code);
@@ -156,7 +214,9 @@ class Room {
   sit(pid, { seat }) {
     const m = this.members.get(pid);
     if (this.phase !== 'lobby') return 'Solo puedes cambiar de puesto en la sala de espera';
+    if (this.match && seat >= 0) return 'En las partidas del torneo toca tu nombre en la lista "¿Quién eres?"';
     if (!(seat >= -1 && seat <= 3)) return 'Puesto inválido';
+    if (this.match && seat === -1) m.claim = null;
     if (seat >= 0 && this.seats[seat]) return 'Ese puesto está ocupado';
     if (m.seat >= 0) this.seats[m.seat] = null;
     m.seat = seat;
@@ -165,6 +225,7 @@ class Room {
   }
 
   addBot(pid, { seat }) {
+    if (this.match) return 'En los partidos del torneo no se juega con bots';
     if (!this.isHost(pid)) return 'Solo el anfitrión puede agregar bots';
     if (this.phase !== 'lobby') return 'La partida ya empezó';
     if (!(seat >= 0 && seat <= 3) || this.seats[seat]) return 'Ese puesto está ocupado';
@@ -188,6 +249,7 @@ class Room {
     if (!this.isHost(pid)) return 'Solo el anfitrión cambia las opciones';
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') return 'No se puede cambiar durante la partida';
     for (const [k, allowed] of Object.entries(CFG_OPTIONS)) {
+      if (this.match && k === 'target') continue; // en el torneo la meta la fija el torneo
       if (k in cfg && allowed.includes(cfg[k])) this.cfg[k] = cfg[k];
     }
     this.broadcast();
@@ -196,6 +258,7 @@ class Room {
   start(pid) {
     if (!this.isHost(pid)) return 'Solo el anfitrión puede empezar';
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') return 'La partida ya está en curso';
+    if (this.match && !this.matchReady()) return 'Faltan jugadores: los 4 inscritos deben entrar y tocar su nombre en "¿Quién eres?"';
     if (this.seats.some(s => !s)) return 'Faltan jugadores: llena los 4 puestos (puedes agregar bots)';
     this.resetMatch();
     this.sys('¡Empezó la partida!');
@@ -339,6 +402,11 @@ class Room {
       const w = this.scores[0] >= this.cfg.target ? 0 : 1;
       r.matchWinner = w;
       r.zapatero = this.scores[1 - w] === 0;
+      // partido del torneo: se guarda solo si lo jugaron las 4 personas (sin bots)
+      if (this.match && this.onMatchEnd && this.matchReady()) {
+        r.tournamentSaved = true;
+        Promise.resolve(this.onMatchEnd(w, this.scores.slice())).catch(e => console.error('Torneo:', e));
+      }
     }
     this.result = r;
     this.action.end = r;
@@ -440,6 +508,13 @@ class Room {
       turnTotal: TURN_MS,
       nextHandIn: this.phase === 'handEnd' && this.nextAt ? Math.max(0, this.nextAt - now) : 0,
       reactions: REACTIONS,
+      match: this.match ? {
+        title: this.match.title, pairA: this.match.pairA, pairB: this.match.pairB, ready: this.matchReady(),
+        players: this.matchPlayers().map(p => {
+          const c = this.claimer(p.key);
+          return { ...p, taken: !!c, mine: !!c && c.pid === pid, online: !!c && c.connected };
+        }),
+      } : null,
       fair: {
         nextCommit: this.nextCommit,
         hand: this.handFair && this.phase !== 'lobby' ? {

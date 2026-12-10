@@ -1146,7 +1146,8 @@ function showResult(st) {
     const iWon = seated() ? r.matchWinner === myTeam() : true;
     const mw = document.createElement('div');
     mw.className = 'matchwin';
-    mw.innerHTML = `${seated() ? (iWon ? '¡GANAMOS LA PARTIDA!' : 'Perdimos la partida') : `¡Ganó ${teamNames(r.matchWinner)}!`}${r.zapatero ? '<br>¡ZAPATERO!' : ''}`;
+    mw.innerHTML = `${seated() ? (iWon ? '¡GANAMOS LA PARTIDA!' : 'Perdimos la partida') : `¡Ganó ${teamNames(r.matchWinner)}!`}${r.zapatero ? '<br>¡ZAPATERO!' : ''}` +
+      (st.match ? `<div style="font-family:Nunito;font-size:14px;margin-top:6px">${r.tournamentSaved ? '✔ Resultado guardado en el torneo.' : 'Esta partida tuvo bots o cambios de jugadores: el organizador debe cargar el resultado.'} <a href="/torneo#calendario">Ver torneo</a></div>` : '');
     body.appendChild(mw);
     if (!$('#resultModal').classList.contains('show')) {
       setTimeout(() => { callout(r.zapatero ? '¡ZAPATERO!' : iWon ? '¡GANAMOS!' : 'PERDIMOS'); if (iWon) confetti(); }, 300);
@@ -1194,6 +1195,19 @@ function renderInvite(box) {
 
 function renderLobby() {
   $('#lobbyCode').textContent = V.code;
+  // partida del torneo: quién va de cada lado
+  const mb = $('#matchBanner');
+  mb.hidden = !V.match;
+  if (V.match) {
+    const e = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const A = V.match.pairA || {}, B = V.match.pairB || {};
+    mb.innerHTML = `<div class="mb-title">🏆 ${e(V.match.title)} · a ${V.cfg.target} tantos</div>
+      <span class="t0"><b>${e(A.name)}</b> (${e(A.p1)} y ${e(A.p2)})</span> vs <span class="t1"><b>${e(B.name)}</b> (${e(B.p1)} y ${e(B.p2)})</span>
+      <div class="who-title">¿Quién eres? Toca tu nombre</div>
+      <div class="who-list">${V.match.players.map(p => `<button class="who ${p.key[0] === 'a' ? 't0' : 't1'} ${p.mine ? 'mine' : p.taken ? 'taken' : ''}" data-claim="${p.key}" ${p.taken && !p.mine && p.online ? 'disabled' : ''}>
+        ${p.mine ? '✓ ' : ''}${e(p.name)}<small>${p.mine ? 'eres tú' : p.taken ? (p.online ? 'ya entró' : 'desconectado') : e(p.pair)}</small></button>`).join('')}</div>
+      <div class="muted" style="color:#ddd;margin-top:6px">${V.match.ready ? '¡Están los 4! El anfitrión puede empezar.' : 'Cada uno entra desde su computadora y toca su nombre. Sin bots. Al terminar, el resultado se guarda solo en el torneo.'}</div>`;
+  }
   const inv = $('#lobbyInvite');
   if (inv.dataset.code !== V.code) { renderInvite(inv); inv.dataset.code = V.code; }
   const mt = $('#miniTable');
@@ -1213,12 +1227,21 @@ function renderLobby() {
       if (!s.connected) ln.insertAdjacentHTML('beforeend', '<span class="pill off">OFF</span>');
     } else ln.innerHTML = '<span class="free">Puesto libre</span>';
     d.appendChild(ln);
-    d.insertAdjacentHTML('beforeend', `<div class="muted">Pareja ${seat % 2 + 1}</div>`);
+    const mp = V.match && (seat % 2 ? V.match.pairB : V.match.pairA);
+    const lbl = document.createElement('div');
+    lbl.className = 'muted';
+    lbl.textContent = mp ? mp.name : `Pareja ${seat % 2 + 1}`;
+    d.appendChild(lbl);
     const b = document.createElement('div');
     b.className = 'lbtns';
-    if (!s) {
+    if (!s && V.match) {
+      // partida del torneo: el puesto es de un jugador inscrito concreto
+      const pl = V.match.players.find(p => p.seat === seat);
+      ln.innerHTML = '';
+      ln.appendChild(Object.assign(document.createElement('span'), { className: 'free', textContent: `Esperando a ${pl ? pl.name : '…'}` }));
+    } else if (!s) {
       b.insertAdjacentHTML('beforeend', `<button class="btn go" data-act="sit" data-seat="${seat}">Sentarme</button>`);
-      if (host) b.insertAdjacentHTML('beforeend', `<button class="btn" data-act="bot" data-seat="${seat}">+ Bot</button>`);
+      if (host && !V.match) b.insertAdjacentHTML('beforeend', `<button class="btn" data-act="bot" data-seat="${seat}">+ Bot</button>`);
     } else if (host && !me) b.insertAdjacentHTML('beforeend', `<button class="btn" data-act="kick" data-seat="${seat}">Quitar</button>`);
     d.appendChild(b);
     mt.appendChild(d);
@@ -1550,6 +1573,10 @@ $('#miniTable').addEventListener('click', e => {
   if (b.dataset.act === 'sit') socket.emit('sit', { seat });
   if (b.dataset.act === 'bot') socket.emit('addBot', { seat });
   if (b.dataset.act === 'kick') socket.emit('removeSeat', { seat });
+});
+$('#matchBanner').addEventListener('click', e => {
+  const b = e.target.closest('[data-claim]');
+  if (b && !b.disabled) socket.emit('claim', { key: b.dataset.claim });
 });
 $('#spect').addEventListener('click', e => { if (e.target.closest('[data-act="stand"]')) socket.emit('sit', { seat: -1 }); });
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
