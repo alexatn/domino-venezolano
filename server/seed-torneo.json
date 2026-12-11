@@ -70,7 +70,14 @@
             "id": "J1P1",
             "a": "5f5824de68c6",
             "b": "f150bb8f0cd1",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T14:36:07.817Z",
+              "by": "sala",
+              "winner": "a",
+              "scoreA": 109,
+              "scoreB": 19,
+              "zapato": false
+            },
             "date": "Viernes 11/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -79,7 +86,14 @@
             "id": "J1P2",
             "a": "76ca3899ee50",
             "b": "5971b365cba9",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T14:37:20.063Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 45,
+              "scoreB": 131,
+              "zapato": false
+            },
             "date": "Viernes 11/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -88,7 +102,14 @@
             "id": "J1P3",
             "a": "0760fc67a696",
             "b": "9ef3c6c64904",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T13:22:41.974Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 54,
+              "scoreB": 122,
+              "zapato": false
+            },
             "date": "Viernes 11/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -103,7 +124,14 @@
             "id": "J2P1",
             "a": "5971b365cba9",
             "b": "5f5824de68c6",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T15:05:54.668Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 0,
+              "scoreB": 140,
+              "zapato": true
+            },
             "date": "Viernes 11/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -112,7 +140,14 @@
             "id": "J2P2",
             "a": "f150bb8f0cd1",
             "b": "9ef3c6c64904",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T14:54:14.080Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 19,
+              "scoreB": 113,
+              "zapato": false
+            },
             "date": "Viernes 11/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -121,7 +156,14 @@
             "id": "J2P3",
             "a": "76ca3899ee50",
             "b": "0760fc67a696",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T14:57:45.102Z",
+              "by": "sala",
+              "winner": "a",
+              "scoreA": 111,
+              "scoreB": 41,
+              "zapato": false
+            },
             "date": "Viernes 11/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -136,7 +178,14 @@
             "id": "J3P1",
             "a": "5f5824de68c6",
             "b": "9ef3c6c64904",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T15:23:31.603Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 0,
+              "scoreB": 102,
+              "zapato": true
+            },
             "date": "Lunes 14/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -145,7 +194,14 @@
             "id": "J3P2",
             "a": "5971b365cba9",
             "b": "0760fc67a696",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T15:29:48.559Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 30,
+              "scoreB": 129,
+              "zapato": false
+            },
             "date": "Lunes 14/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -154,7 +210,14 @@
             "id": "J3P3",
             "a": "f150bb8f0cd1",
             "b": "76ca3899ee50",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T15:17:19.751Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 98,
+              "scoreB": 100,
+              "zapato": false
+            },
             "date": "Lunes 14/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -169,7 +232,14 @@
             "id": "J4P1",
             "a": "0760fc67a696",
             "b": "5f5824de68c6",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T19:11:37.173Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 45,
+              "scoreB": 111,
+              "zapato": false
+            },
             "date": "Lunes 14/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -178,7 +248,12 @@
             "id": "J4P2",
             "a": "9ef3c6c64904",
             "b": "76ca3899ee50",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T20:11:19.549Z",
+              "by": "admin",
+              "winner": "b",
+              "wo": true
+            },
             "date": "Lunes 14/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -187,7 +262,14 @@
             "id": "J4P3",
             "a": "5971b365cba9",
             "b": "f150bb8f0cd1",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T19:24:32.787Z",
+              "by": "sala",
+              "winner": "a",
+              "scoreA": 112,
+              "scoreB": 46,
+              "zapato": false
+            },
             "date": "Lunes 14/12 · 3:00 a 3:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -202,7 +284,14 @@
             "id": "J5P1",
             "a": "5f5824de68c6",
             "b": "76ca3899ee50",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T19:34:05.483Z",
+              "by": "sala",
+              "winner": "a",
+              "scoreA": 108,
+              "scoreB": 37,
+              "zapato": false
+            },
             "date": "Martes 15/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -211,7 +300,14 @@
             "id": "J5P2",
             "a": "0760fc67a696",
             "b": "f150bb8f0cd1",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T19:40:14.935Z",
+              "by": "sala",
+              "winner": "b",
+              "scoreA": 32,
+              "scoreB": 101,
+              "zapato": false
+            },
             "date": "Martes 15/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -220,7 +316,14 @@
             "id": "J5P3",
             "a": "9ef3c6c64904",
             "b": "5971b365cba9",
-            "result": null,
+            "result": {
+              "at": "2026-12-11T20:05:50.116Z",
+              "by": "sala",
+              "winner": "a",
+              "scoreA": 137,
+              "scoreB": 77,
+              "zapato": false
+            },
             "date": "Martes 15/12 · 10:00 a 10:45",
             "place": "En línea (cada uno desde su PC) o en la mesa",
             "room": null
@@ -239,8 +342,8 @@
   },
   "final": {
     "id": "FINAL",
-    "a": null,
-    "b": null,
+    "a": "9ef3c6c64904",
+    "b": "5f5824de68c6",
     "result": null,
     "date": "Martes 15/12 · 3:00 a 4:15",
     "place": "En línea (cada uno desde su PC) o en la mesa",
@@ -248,8 +351,8 @@
   },
   "third": {
     "id": "P3",
-    "a": null,
-    "b": null,
+    "a": "76ca3899ee50",
+    "b": "5971b365cba9",
     "result": null,
     "date": "Martes 15/12 · 3:00 a 4:15",
     "place": "En línea (cada uno desde su PC) o en la mesa",
