@@ -38,6 +38,24 @@ function snapshot(t, withAdmin) {
   const payload = JSON.stringify(doc);
   return { payload, sig: sign(payload), rev: t.rev || 0, admin: !!withAdmin };
 }
+/* ---------- copia cifrada externa (GitHub) ----------
+   Una tarea de GitHub descarga cada 10 min /api/torneo/cifrado y lo guarda en la rama `respaldo`
+   del repositorio. Va cifrado con AES-256-GCM: nadie puede leerlo ni modificarlo; solo este servidor.
+   Al arrancar, si el servidor perdió los datos, se recupera desde ahí aunque nadie abra la página. */
+const BACKUP_URL = process.env.BACKUP_URL || 'https://raw.githubusercontent.com/alexatn/domino-venezolano/respaldo/torneo.json';
+function encryptDoc(t) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', SECRET, iv);
+  const data = Buffer.concat([c.update(JSON.stringify({ ...t, sessions: [] }), 'utf8'), c.final()]);
+  return { v: 1, name: t.name, rev: t.rev || 0, fromSeed: !!t.fromSeed, at: new Date().toISOString(), iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') };
+}
+function decryptDoc(b) {
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', SECRET, Buffer.from(b.iv, 'base64'));
+    d.setAuthTag(Buffer.from(b.tag, 'base64'));
+    return JSON.parse(Buffer.concat([d.update(Buffer.from(b.data, 'base64')), d.final()]).toString('utf8'));
+  } catch { return null; }
+}
+
 function verifySnapshot(snap) {
   if (!snap || typeof snap.payload !== 'string' || typeof snap.sig !== 'string') return null;
   const a = Buffer.from(sign(snap.payload), 'hex'), b = Buffer.from(snap.sig, 'hex');
@@ -53,9 +71,29 @@ class TournamentService {
     this.queue = Promise.resolve();
   }
 
+  /* Si el servidor arrancó sin datos (solo con el respaldo básico), trae la copia cifrada de GitHub. */
+  async restoreFromBackup() {
+    if (this.t && !this.t.fromSeed) return false;
+    try {
+      const r = await fetch(`${BACKUP_URL}?t=${Date.now()}`, { signal: AbortSignal.timeout(15000), headers: { 'Cache-Control': 'no-cache' } });
+      if (!r.ok) return false;
+      const doc = decryptDoc(await r.json());
+      if (!doc || (this.t && doc.name !== this.t.name)) return false;
+      this.t = { ...doc, sessions: [] };
+      delete this.t.fromSeed;
+      this.t.log.push({ at: new Date().toISOString(), text: `El servidor se reinició: se recuperó el torneo desde la copia de GitHub (versión ${doc.rev})` });
+      T.rebuild(this.t);
+      this.t.rev = (doc.rev || 0) - 1;
+      await this.save(false);
+      console.log(`Torneo recuperado desde la copia de GitHub (versión ${doc.rev})`);
+      return true;
+    } catch (e) { console.error('No se pudo leer la copia de GitHub:', e.message); return false; }
+  }
+
   async load() {
     this.t = await this.store.get(KEY);
     if (!this.t) this.t = restoreFromSeed();
+    await this.restoreFromBackup();
     if (!this.t) return;
     // se deshace el ajuste de "todo el viernes": vuelve el horario de una jornada en la mañana y otra en la tarde
     const plan = this.t.cfg.plan;
@@ -149,6 +187,10 @@ async function handle(svc, req, res, pathname) {
   const route = `${req.method} ${pathname}`;
   try {
     if (route === 'GET /api/torneo') return out(), true;
+    if (route === 'GET /api/torneo/cifrado') {
+      if (!t) return send(res, 404, { ok: false, error: 'Sin torneo' }), true;
+      return send(res, 200, encryptDoc(t)), true;
+    }
 
     if (route === 'GET /api/torneo/respaldo') {
       if (!admin) return send(res, 403, { ok: false, error: 'Solo el administrador' }), true;
@@ -240,4 +282,4 @@ async function handle(svc, req, res, pathname) {
   }
 }
 
-module.exports = { TournamentService, handle, snapshot, verifySnapshot };
+module.exports = { TournamentService, handle, snapshot, verifySnapshot, encryptDoc, decryptDoc };

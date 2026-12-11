@@ -55,6 +55,7 @@ function liveState(m) {
   const start = new Date(y, +x[2] - 1, +x[1], h(x[3]), +x[4]), end = new Date(y, +x[2] - 1, +x[1], h(x[5]), +x[6]);
   if (now >= new Date(start - 15 * 60e3) && now <= new Date(+end + 45 * 60e3)) return 'now';
   if (now.toDateString() === start.toDateString() && now < start) return 'today';
+  if (now > end) return 'late'; // no se jugó en su hora: sigue pendiente, se juega cuando puedan
   return '';
 }
 
@@ -192,10 +193,11 @@ function matchCard(m) {
   const score = r ? (r.wo ? `W.O.<small>gana ${esc(pName(m[r.winner]))}</small>` : `${r.scoreA} - ${r.scoreB}<small>a ${m.target}</small>`) : `vs<small>a ${m.target} tantos</small>`;
   const badges = [r && r.zapato ? '<span class="badge-z">¡ZAPATO!</span>' : '', r && r.wo ? '<span class="badge-wo">W.O.</span>' : '', r && r.by === 'sala' ? '<span class="badge-live">jugada en línea</span>' : ''].join('');
   const live = liveState(m);
-  const when = (live === 'now' ? '<span class="badge-now">🟢 ¡Se juega ahora!</span> ' : live === 'today' ? '<span class="badge-today">Hoy</span> ' : '') +
+  const when = (live === 'now' ? '<span class="badge-now">🟢 ¡Se juega ahora!</span> ' : live === 'today' ? '<span class="badge-today">Hoy</span> '
+    : live === 'late' ? '<span class="badge-late">⏳ Pendiente: jugarla cuando puedan</span> ' : '') +
     (m.date || m.place ? `📅 ${esc(m.date || 'sin fecha')}${m.place ? ` · 📍 ${esc(m.place)}` : ''}` : '<span class="muted2">Sin programar</span>');
   const btns = [];
-  if (ready && !r) btns.push(`<button class="btn xs ${live === 'now' ? 'primary' : 'ok'}" data-play="${m.id}">${live === 'now' ? 'Entrar a la sala' : 'Jugar en línea'}</button>`);
+  if (ready && !r) btns.push(`<button class="btn xs ${live === 'now' || live === 'late' ? 'primary' : 'ok'}" data-play="${m.id}">${live === 'now' || live === 'late' ? 'Entrar a la sala' : 'Jugar en línea'}</button>`);
   if (admin() && ready) btns.push(`<button class="btn xs lt" data-edit="${m.id}">${r ? 'Corregir' : 'Cargar resultado'}</button>`);
   if (admin()) btns.push(`<button class="btn xs lt" data-sched="${m.id}">Programar</button>`);
   if (admin() && r) btns.push(`<button class="btn xs lt" data-reopen="${m.id}">Reabrir</button>`);
@@ -221,7 +223,7 @@ function matchCard(m) {
 function calendarioView() {
   if (!T.league) return `<div class="panel"><h2>Calendario</h2><p>El calendario se arma cuando el organizador cierre las inscripciones y haga el sorteo.</p></div>`;
   return `<div class="panel"><h2>Calendario de la liga</h2>
-    <p class="muted2">Cada pareja juega una partida por jornada. Jueguen en la mesa o con "Jugar en línea" (se abre una sala solo para esa partida y el resultado se guarda solo al terminar).</p>
+    <p class="muted2">Cada pareja juega una partida por jornada. La hora es la prevista pero no obligatoria: si una partida no se juega a su hora, queda <b>pendiente</b> (nunca se gana por default) y se juega cuando las parejas puedan. Entren con "Jugar en línea": los 4 caen en la misma sala y el resultado se guarda solo al terminar.</p>
     ${T.league.jornadas.map(j => {
       const done = j.matches.every(m => m.result);
       return `<div class="jornada"><div class="jh"><b>Jornada ${j.n}</b>${done ? '<span class="badge-live">completa</span>' : ''}

@@ -135,3 +135,38 @@ test('nadie ve las fichas de los demás mientras se juega', t => {
   }
   room.destroy();
 });
+
+test('partida del torneo: si un jugador se desconecta o tarda, la partida espera (nunca gana nadie por default)', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const room = new Room('TORN', () => {});
+  const pA = { name: 'Los A', p1: 'Ana', p2: 'Luis' }, pB = { name: 'Los B', p1: 'Juan', p2: 'Rosa' };
+  room.match = { id: 'J1P1', a: 'A', b: 'B', title: 'Jornada 1', pairA: pA, pairB: pB };
+  let saved = 0;
+  room.onMatchEnd = () => { saved++; };
+  const socks = ['Ana', 'Juan', 'Luis', 'Rosa'].map(n => fakeSocket(n));
+  socks.forEach(s => room.join(s, s.id, s.id));
+  assert.deepEqual(room.seats.map(s => room.members.get(s.pid).name), ['Ana', 'Juan', 'Luis', 'Rosa'], 'cada uno en su puesto');
+  assert.match(room.addBot('Ana', { seat: 0 }), /bots/);
+  assert.equal(room.start('Ana'), undefined);
+  t.mock.timers.tick(4000); // reparto
+  const turn = room.turn, who = room.seats[turn].pid;
+  const handBefore = room.hands[turn].length;
+  // el jugador de turno no hace nada durante 10 minutos: nadie juega por él
+  for (let i = 0; i < 60; i++) t.mock.timers.tick(10000);
+  assert.equal(room.turn, turn);
+  assert.equal(room.hands[turn].length, handBefore, 'la máquina no jugó por él');
+  // se desconecta y se va: su puesto lo espera, la partida en pausa
+  room.disconnect(who, who);
+  room.leave(who);
+  for (let i = 0; i < 60; i++) t.mock.timers.tick(10000);
+  assert.equal(room.hands[turn].length, handBefore);
+  assert.ok(room.seats[turn] && !room.seats[turn].bot, 'no lo reemplaza un bot');
+  assert.equal(room.phase, 'playing');
+  // vuelve y juega: la partida sigue
+  room.join(fakeSocket(who + '2'), who, who);
+  const m = room.legal(turn)[0];
+  assert.equal(room.play(who, { id: m.t.id, side: m.side }), undefined);
+  assert.equal(room.hands[turn].length, handBefore - 1);
+  assert.equal(saved, 0);
+  room.destroy();
+});

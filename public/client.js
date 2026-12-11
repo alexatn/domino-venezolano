@@ -1542,7 +1542,9 @@ function urlCode() {
 }
 
 function leaveRoom() {
-  if (V && V.phase === 'playing' && seated() && !confirm('¿Seguro que quieres salir? Un bot tomará tu puesto.')) return;
+  if (V && V.phase === 'playing' && seated() && !confirm(V.match
+    ? '¿Salir? La partida del torneo queda en pausa esperándote: vuelve a entrar desde el calendario para seguir.'
+    : '¿Seguro que quieres salir? Un bot tomará tu puesto.')) return;
   socket.emit('leave');
   currentCode = null;
   history.replaceState(null, '', '/');

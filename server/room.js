@@ -169,7 +169,8 @@ class Room {
     if (this.phase === 'lobby') m.discTimer = setTimeout(() => this.removeMember(pid), LOBBY_GRACE_MS);
     else if (this.phase === 'playing' && m.seat === this.turn) this.schedule(0);
     if (![...this.members.values()].some(x => x.connected)) {
-      this.emptyTimer = setTimeout(() => this.destroy(), EMPTY_ROOM_MS);
+      // una partida del torneo a medias se guarda varias horas por si vuelven a entrar
+      this.emptyTimer = setTimeout(() => this.destroy(), this.match && this.phase !== 'lobby' ? 6 * 3600e3 : EMPTY_ROOM_MS);
     }
     this.broadcast();
   }
@@ -178,6 +179,15 @@ class Room {
     const m = this.members.get(pid);
     if (!m) return;
     if (m.socket) m.socket.leave(this.code);
+    // en una partida del torneo ya empezada, quien sale conserva su puesto: la partida lo espera
+    if (this.match && this.phase !== 'lobby' && m.seat >= 0) {
+      m.connected = false;
+      this.sys(`${m.name} salió; su puesto lo espera`);
+      if (this.phase === 'playing' && m.seat === this.turn) this.schedule(0);
+      if (![...this.members.values()].some(x => x.connected)) this.emptyTimer = setTimeout(() => this.destroy(), 6 * 3600e3);
+      this.broadcast();
+      return;
+    }
     this.removeMember(pid);
   }
 
@@ -334,9 +344,31 @@ class Room {
       return this.setTimer(animMs + 1000, () => this.doPass(p));
     }
     const auto = this.isAuto(p);
+    // Partida del torneo: nadie juega por un ausente ni se gana por "default".
+    // Si el jugador se desconectó, la partida queda en pausa hasta que vuelva; si está pero tarda,
+    // solo se le recuerda que le toca.
+    if (this.match && auto !== 'bot') {
+      if (auto === 'away') {
+        this.deadline = 0;
+        clearTimeout(this.timer);
+        this.sys(`Partida en pausa: esperando a que ${this.seatName(p)} se reconecte`);
+        return;
+      }
+      this.deadline = Date.now() + animMs + TURN_MS;
+      this.setTimer(animMs + TURN_MS, () => this.remind(p));
+      return;
+    }
     const wait = auto === 'bot' ? rand(800, 1400) : auto === 'away' ? DISCONNECTED_TURN_MS : TURN_MS;
     this.deadline = auto === 'bot' ? 0 : Date.now() + animMs + wait;
     this.setTimer(animMs + wait, () => this.autoPlay(p));
+  }
+
+  remind(p) {
+    if (this.phase !== 'playing' || this.turn !== p) return;
+    const m = this.members.get(this.seats[p] && this.seats[p].pid);
+    if (m && m.connected && m.socket) m.socket.emit('toast', '¡Te toca jugar! La mesa te está esperando');
+    this.schedule(0);
+    this.broadcast();
   }
 
   autoPlay(p) {

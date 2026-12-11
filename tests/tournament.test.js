@@ -347,3 +347,20 @@ test('si el servidor se reinicia y pierde todo, se recupera con la copia firmada
   assert.equal(await fresh.recover(snapshot(svc.t, true)), true);
   assert.ok(T.checkPassword(fresh.t, 'mi-clave-nueva'));
 });
+
+test('copia cifrada para GitHub: solo el servidor la puede leer y no se puede alterar', () => {
+  const { encryptDoc, decryptDoc } = require('../server/tournament-api');
+  const t = mk(6);
+  T.generateLeague(t);
+  T.setResult(t, 'J1P1', { scoreA: 100, scoreB: 7 });
+  t.rev = 12;
+  const blob = encryptDoc(t);
+  assert.equal(blob.rev, 12);
+  assert.equal(blob.name, t.name);
+  assert.ok(!blob.data.includes('Pareja') && !JSON.stringify(blob).includes(t.admin.hash), 'no se ve nada en claro');
+  const back = decryptDoc(blob);
+  assert.equal(T.findMatch(back, 'J1P1').result.scoreB, 7);
+  assert.equal(back.admin.hash, t.admin.hash, 'incluye la clave del admin (cifrada)');
+  const tampered = { ...blob, data: Buffer.from(Buffer.from(blob.data, 'base64').map((x, i) => (i === 5 ? x ^ 1 : x))).toString('base64') };
+  assert.equal(decryptDoc(tampered), null, 'si alguien la toca, se rechaza');
+});
