@@ -1147,7 +1147,15 @@ function showResult(st) {
     const mw = document.createElement('div');
     mw.className = 'matchwin';
     mw.innerHTML = `${seated() ? (iWon ? '¡GANAMOS LA PARTIDA!' : 'Perdimos la partida') : `¡Ganó ${teamNames(r.matchWinner)}!`}${r.zapatero ? '<br>¡ZAPATERO!' : ''}` +
-      (st.match ? `<div style="font-family:Nunito;font-size:14px;margin-top:6px">${r.tournamentSaved ? '✔ Resultado guardado en el torneo.' : 'Esta partida tuvo bots o cambios de jugadores: el organizador debe cargar el resultado.'} <a href="/torneo#calendario">Ver torneo</a></div>` : '');
+      (st.match ? `<div style="font-family:Nunito;font-size:14px;margin-top:6px">${r.tournamentSaved ? '✔ Resultado guardado en el torneo.' : 'El organizador debe cargar el resultado.'} <a href="/torneo#calendario">Ver torneo</a></div>` : '');
+    // guarda en este navegador la copia firmada del torneo con este resultado (por si el servidor se reinicia)
+    if (st.match && r.tournamentSaved) {
+      setTimeout(() => fetch('/api/torneo').then(x => x.json()).then(d => {
+        if (!d.snap) return;
+        const old = JSON.parse(localStorage.getItem('torneo-snap') || 'null');
+        if (!old || d.snap.rev >= old.rev) localStorage.setItem('torneo-snap', JSON.stringify(d.snap));
+      }).catch(() => {}), 1500);
+    }
     body.appendChild(mw);
     if (!$('#resultModal').classList.contains('show')) {
       setTimeout(() => { callout(r.zapatero ? '¡ZAPATERO!' : iWon ? '¡GANAMOS!' : 'PERDIMOS'); if (iWon) confetti(); }, 300);

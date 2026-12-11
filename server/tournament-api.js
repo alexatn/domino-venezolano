@@ -1,26 +1,48 @@
 'use strict';
 /* API del torneo (HTTP + JSON). Cada cambio se guarda de inmediato en el almacenamiento persistente
    y además se guarda una copia diaria (torneo:copia:AAAA-MM-DD) por si hay que recuperar algo. */
+const crypto = require('crypto');
 const T = require('./tournament');
 
 const KEY = 'torneo:actual';
 
-/* Si el servidor arranca sin torneo guardado (p. ej. se borró el archivo temporal antes de conectar la
-   base de datos), se restauran las inscripciones desde server/seed-torneo.json. */
+/* Si el servidor arranca sin torneo guardado (en Render gratis el disco se borra al reiniciar),
+   se restaura desde server/seed-torneo.json: parejas, calendario sorteado y horario. */
 function restoreFromSeed() {
   let s;
   try { s = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'seed-torneo.json'), 'utf8')); } catch { return null; }
   const at = new Date().toISOString();
   const t = {
-    v: 2, id: require('crypto').randomBytes(6).toString('hex'), name: s.name, createdAt: s.createdAt || at, updatedAt: at,
-    status: 'inscripcion', registrationOpen: true,
+    v: 2, id: s.id || crypto.createHash('sha1').update(s.name).digest('hex').slice(0, 12), name: s.name, createdAt: s.createdAt || at, updatedAt: at,
+    rev: 0, fromSeed: true, status: 'inscripcion', registrationOpen: !s.league,
     cfg: { ...JSON.parse(JSON.stringify(T.DEFAULT_CFG)), plan: s.plan || T.defaultPlan() },
     admin: s.admin, sessions: [], pairs: s.pairs.map(p => ({ ...p, contact: '' })),
-    league: null, final: null, third: null, champion: null,
-    log: [{ at, text: `Se restauraron las ${s.pairs.length} parejas inscritas` }],
+    league: s.league || null, final: s.final || null, third: s.third || null, champion: null,
+    log: [{ at, text: `Se restauró el torneo desde el respaldo (${s.pairs.length} parejas${s.league ? ', calendario incluido' : ''})` }],
   };
   console.log(`Torneo restaurado desde el respaldo: "${t.name}" (${t.pairs.length} parejas)`);
   return t;
+}
+
+/* ---------- copias firmadas en los navegadores ----------
+   El servidor firma (HMAC) cada versión del torneo y se la da a los navegadores. Si el servidor
+   se reinicia y pierde datos, el primer navegador con una copia más nueva la devuelve y se recupera
+   todo. Como va firmada, nadie puede inventar ni cambiar resultados. La copia del admin incluye la
+   clave (cifrada); la pública no lleva clave ni contactos. */
+const SECRET = crypto.createHash('sha256').update(`domino-snap|${process.env.SNAPSHOT_SECRET || process.env.RENDER_SERVICE_ID || 'local-dev'}`).digest();
+const sign = payload => crypto.createHmac('sha256', SECRET).update(payload).digest('hex');
+function snapshot(t, withAdmin) {
+  const { sessions: _s, admin, ...rest } = t;
+  const doc = JSON.parse(JSON.stringify(rest));
+  if (withAdmin) doc.admin = admin; else doc.pairs.forEach(p => { delete p.contact; });
+  const payload = JSON.stringify(doc);
+  return { payload, sig: sign(payload), rev: t.rev || 0, admin: !!withAdmin };
+}
+function verifySnapshot(snap) {
+  if (!snap || typeof snap.payload !== 'string' || typeof snap.sig !== 'string') return null;
+  const a = Buffer.from(sign(snap.payload), 'hex'), b = Buffer.from(snap.sig, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try { return JSON.parse(snap.payload); } catch { return null; }
 }
 
 class TournamentService {
@@ -42,10 +64,33 @@ class TournamentService {
       this.t.log.push({ at: new Date().toISOString(), text: 'Horario restablecido: viernes, lunes y martes (10:00 y 3:00)' });
     }
     T.rebuild(this.t);
-    await this.save();
+    await this.save(false);
   }
 
-  save() {
+  /* Recupera el torneo desde una copia firmada que guardaba un navegador, si es más nueva. */
+  async recover(snap) {
+    const doc = verifySnapshot(snap);
+    if (!doc) throw new T.TError('Copia inválida');
+    const t = this.t;
+    // se acepta si es del mismo torneo y es más nueva; si el servidor viene del respaldo automático
+    // (se reinició y no ha habido cambios), cualquier copia real de un navegador gana
+    if (t && doc.name !== t.name) return false;
+    if (t && !(t.fromSeed && !doc.fromSeed) && (doc.rev || 0) <= (t.rev || 0)) return false;
+    const contacts = new Map((t ? t.pairs : []).map(p => [p.id, p.contact]));
+    const next = { ...doc, admin: doc.admin || (t && t.admin), sessions: t ? t.sessions : [] };
+    next.pairs.forEach(p => { if (p.contact === undefined) p.contact = contacts.get(p.id) || ''; });
+    next.log = [...(next.log || []), { at: new Date().toISOString(), text: `Se recuperó el torneo desde la copia de un navegador (versión ${doc.rev})` }];
+    this.t = next;
+    T.rebuild(this.t);
+    this.t.rev = (doc.rev || 0) - 1; // queda con la misma versión de la copia (save() suma 1)
+    await this.save(false);
+    console.log(`Torneo recuperado desde un navegador (versión ${doc.rev})`);
+    return true;
+  }
+
+  save(touch = true) {
+    if (touch) delete this.t.fromSeed; // hubo un cambio real: ya no es solo el respaldo automático
+    this.t.rev = (this.t.rev || 0) + 1;
     const snap = JSON.parse(JSON.stringify(this.t));
     const day = new Date().toISOString().slice(0, 10);
     this.queue = this.queue
@@ -88,7 +133,10 @@ async function handle(svc, req, res, pathname) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const t = svc.t;
   const admin = T.isAdmin(t, token);
-  const out = (extra = {}) => send(res, 200, { ok: true, storage: svc.store.kind, torneo: T.view(svc.t, T.isAdmin(svc.t, extra.token || token)), ...extra });
+  const out = (extra = {}) => {
+    const isAdm = T.isAdmin(svc.t, extra.token || token);
+    send(res, 200, { ok: true, storage: svc.store.kind, torneo: T.view(svc.t, isAdm), snap: svc.t ? snapshot(svc.t, isAdm) : null, ...extra });
+  };
   const route = `${req.method} ${pathname}`;
   try {
     if (route === 'GET /api/torneo') return out(), true;
@@ -102,7 +150,12 @@ async function handle(svc, req, res, pathname) {
     }
 
     if (req.method !== 'POST') return send(res, 404, { ok: false, error: 'No encontrado' }), true;
-    const body = await readBody(req);
+    const body = await readBody(req, 2000000);
+
+    if (pathname === '/api/torneo/recuperar') {
+      const done = await svc.recover(body.snap);
+      return out({ recovered: done }), true;
+    }
 
     if (pathname === '/api/torneo/crear') {
       if (t && !admin) throw new T.TError('Ya hay un torneo; solo su administrador puede reemplazarlo');
@@ -178,4 +231,4 @@ async function handle(svc, req, res, pathname) {
   }
 }
 
-module.exports = { TournamentService, handle };
+module.exports = { TournamentService, handle, snapshot, verifySnapshot };

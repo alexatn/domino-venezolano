@@ -88,3 +88,5 @@ table.stand tr.q2{background:rgba(61,139,255,.08)}
 .log time{opacity:.6;margin-right:6px;font-size:11px}
 .warn{background:#fff3c4;border-radius:12px;padding:10px 12px;font-weight:700;margin:8px 0}
 .t-foot{text-align:center;opacity:.6;font-size:12px;margin-top:20px}
+.badge-now{background:#1d7a2c;color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:900;animation:turnPulse 1.2s ease-in-out infinite}
+.badge-today{background:#f0a400;color:#3a2203;border-radius:8px;padding:2px 8px;font-size:11px;font-weight:900}

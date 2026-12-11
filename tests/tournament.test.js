@@ -276,7 +276,9 @@ test('el torneo se guarda y se recupera tal cual tras reiniciar el servidor', as
   await store2.init();
   const svc2 = new TournamentService(store2, { openRoom: () => 'ABCD' });
   await svc2.load();
-  assert.deepEqual(svc2.t, JSON.parse(JSON.stringify(svc.t)));
+  const { rev: r2, ...a } = svc2.t, { rev: r1, ...b } = JSON.parse(JSON.stringify(svc.t));
+  assert.deepEqual(a, b);
+  assert.ok(r2 > r1, 'cada guardado sube la versión');
   assert.equal((await store2.keys('torneo:copia:')).length, 1, 'hay copia diaria');
   // resultado que llega de una sala en línea
   const m = T.findMatch(svc2.t, 'J1P2');
@@ -302,4 +304,46 @@ test('el sorteo del calendario es justo: cualquier pareja puede jugar en cualqui
   assert.equal(counts.length, 5);
   const chi = counts.reduce((s, c) => s + (c - N / 5) ** 2 / (N / 5), 0);
   assert.ok(chi < 18.47, `chi2 ${chi}`); // 4 g.l., p=0.001
+});
+
+test('si el servidor se reinicia y pierde todo, se recupera con la copia firmada de un navegador', async () => {
+  const { snapshot, verifySnapshot } = require('../server/tournament-api');
+  const mkSvc = async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'torneo-')), 'store.json');
+    const st = new FileStore(file); await st.init();
+    return new TournamentService(st, { openRoom: () => 'ABCD' });
+  };
+  // servidor original: liga sorteada, resultados, clave cambiada por el admin
+  const svc = await mkSvc();
+  svc.t = mk(6);
+  T.generateLeague(svc.t);
+  T.setResult(svc.t, 'J1P1', { scoreA: 100, scoreB: 0 });
+  T.setResult(svc.t, 'J1P2', { scoreA: 40, scoreB: 102 });
+  svc.t.admin = T.hashPassword('mi-clave-nueva');
+  await svc.save();
+  const pub = snapshot(svc.t, false), adm = snapshot(svc.t, true);
+  const pd = JSON.parse(pub.payload);
+  assert.ok(!('admin' in pd) && !('sessions' in pd) && pd.pairs.every(p => !('contact' in p)), 'la copia pública no lleva clave ni contactos');
+  assert.ok(verifySnapshot(adm).admin, 'la del admin sí lleva la clave cifrada');
+
+  // reinicio: servidor vacío que arranca con el respaldo básico (sin resultados, clave temporal)
+  const fresh = await mkSvc();
+  fresh.t = JSON.parse(JSON.stringify(BASE));
+  fresh.t.name = svc.t.name;
+  fresh.t.pairs = JSON.parse(JSON.stringify(svc.t.pairs));
+  fresh.t.rev = 1;
+  fresh.t.fromSeed = true; // arrancó desde el respaldo automático
+  // una copia falsificada (cambiando un resultado) se rechaza
+  const forged = { ...pub, payload: pub.payload.replace('"scoreA":100', '"scoreA":1') };
+  await assert.rejects(fresh.recover(forged), /Copia inválida/);
+  // la copia pública recupera calendario y resultados
+  assert.equal(await fresh.recover(pub), true);
+  assert.equal(T.findMatch(fresh.t, 'J1P1').result.scoreA, 100);
+  assert.deepEqual(T.standings(fresh.t), T.standings(svc.t));
+  // una copia vieja ya no se aplica (la versión del servidor es más nueva)
+  assert.equal(await fresh.recover(pub), false);
+  // la copia del admin (más nueva) además devuelve su clave
+  svc.t.log.push({ at: 'x', text: 'y' }); await svc.save();
+  assert.equal(await fresh.recover(snapshot(svc.t, true)), true);
+  assert.ok(T.checkPassword(fresh.t, 'mi-clave-nueva'));
 });

@@ -58,5 +58,201 @@
     "leagueMin": 45,
     "finalMin": 75,
     "place": "En línea (cada uno desde su PC) o en la mesa"
+  },
+  "id": "19fd1930d672",
+  "league": {
+    "jornadas": [
+      {
+        "n": 1,
+        "rest": null,
+        "matches": [
+          {
+            "id": "J1P1",
+            "a": "5f5824de68c6",
+            "b": "f150bb8f0cd1",
+            "result": null,
+            "date": "Viernes 11/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J1P2",
+            "a": "76ca3899ee50",
+            "b": "5971b365cba9",
+            "result": null,
+            "date": "Viernes 11/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J1P3",
+            "a": "0760fc67a696",
+            "b": "9ef3c6c64904",
+            "result": null,
+            "date": "Viernes 11/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "rest": null,
+        "matches": [
+          {
+            "id": "J2P1",
+            "a": "5971b365cba9",
+            "b": "5f5824de68c6",
+            "result": null,
+            "date": "Viernes 11/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J2P2",
+            "a": "f150bb8f0cd1",
+            "b": "9ef3c6c64904",
+            "result": null,
+            "date": "Viernes 11/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J2P3",
+            "a": "76ca3899ee50",
+            "b": "0760fc67a696",
+            "result": null,
+            "date": "Viernes 11/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "rest": null,
+        "matches": [
+          {
+            "id": "J3P1",
+            "a": "5f5824de68c6",
+            "b": "9ef3c6c64904",
+            "result": null,
+            "date": "Lunes 14/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J3P2",
+            "a": "5971b365cba9",
+            "b": "0760fc67a696",
+            "result": null,
+            "date": "Lunes 14/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J3P3",
+            "a": "f150bb8f0cd1",
+            "b": "76ca3899ee50",
+            "result": null,
+            "date": "Lunes 14/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          }
+        ]
+      },
+      {
+        "n": 4,
+        "rest": null,
+        "matches": [
+          {
+            "id": "J4P1",
+            "a": "0760fc67a696",
+            "b": "5f5824de68c6",
+            "result": null,
+            "date": "Lunes 14/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J4P2",
+            "a": "9ef3c6c64904",
+            "b": "76ca3899ee50",
+            "result": null,
+            "date": "Lunes 14/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J4P3",
+            "a": "5971b365cba9",
+            "b": "f150bb8f0cd1",
+            "result": null,
+            "date": "Lunes 14/12 · 3:00 a 3:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          }
+        ]
+      },
+      {
+        "n": 5,
+        "rest": null,
+        "matches": [
+          {
+            "id": "J5P1",
+            "a": "5f5824de68c6",
+            "b": "76ca3899ee50",
+            "result": null,
+            "date": "Martes 15/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J5P2",
+            "a": "0760fc67a696",
+            "b": "f150bb8f0cd1",
+            "result": null,
+            "date": "Martes 15/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          },
+          {
+            "id": "J5P3",
+            "a": "9ef3c6c64904",
+            "b": "5971b365cba9",
+            "result": null,
+            "date": "Martes 15/12 · 10:00 a 10:45",
+            "place": "En línea (cada uno desde su PC) o en la mesa",
+            "room": null
+          }
+        ]
+      }
+    ],
+    "drawOrder": [
+      "5f5824de68c6",
+      "0760fc67a696",
+      "76ca3899ee50",
+      "9ef3c6c64904",
+      "f150bb8f0cd1",
+      "5971b365cba9"
+    ]
+  },
+  "final": {
+    "id": "FINAL",
+    "a": null,
+    "b": null,
+    "result": null,
+    "date": "Martes 15/12 · 3:00 a 4:15",
+    "place": "En línea (cada uno desde su PC) o en la mesa",
+    "room": null
+  },
+  "third": {
+    "id": "P3",
+    "a": null,
+    "b": null,
+    "result": null,
+    "date": "Martes 15/12 · 3:00 a 4:15",
+    "place": "En línea (cada uno desde su PC) o en la mesa",
+    "room": null
   }
 }

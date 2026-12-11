@@ -21,7 +21,40 @@ async function api(path, body) {
   if (!data.ok) throw new Error(data.error || 'Error');
   if (data.token) { token = data.token; localStorage.setItem('torneo-token', token); }
   if ('torneo' in data) { T = data.torneo; storage = data.storage; }
+  keepSnap(data.snap);
   return data;
+}
+
+/* Copia firmada del torneo guardada en este navegador. Si el servidor se reinicia y pierde datos,
+   la devolvemos y se recupera todo (calendario, resultados y la clave del admin). */
+const SNAP_KEYS = { true: 'torneo-snap-admin', false: 'torneo-snap' };
+const readSnap = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+function keepSnap(s) {
+  if (!s) return;
+  const k = SNAP_KEYS[!!s.admin], old = readSnap(k);
+  if (!old || s.rev >= old.rev) { try { localStorage.setItem(k, JSON.stringify(s)); } catch { /* sin espacio */ } }
+}
+async function tryRecover() {
+  for (const k of [SNAP_KEYS.true, SNAP_KEYS.false]) {
+    const s = readSnap(k);
+    if (!s || s.rev <= ((T && T.rev) || 0)) continue;
+    try {
+      const r = await api('/api/torneo/recuperar', { snap: s });
+      if (r.recovered) flash('El servidor se había reiniciado: se recuperó el torneo con la copia guardada en este navegador.');
+    } catch { /* copia de otro servidor o inválida */ }
+  }
+}
+
+/* ¿Se juega ahora? (según la fecha "Viernes 11/12 · 10:00 a 10:45", hora de la oficina) */
+function liveState(m) {
+  const x = /(\d{1,2})\/(\d{1,2}) · (\d{1,2}):(\d{2}) a (\d{1,2}):(\d{2})/.exec(m.date || '');
+  if (!x || m.result) return '';
+  const h = v => (+v < 7 ? +v + 12 : +v); // 1:00–6:59 son de la tarde
+  const now = new Date(), y = now.getFullYear();
+  const start = new Date(y, +x[2] - 1, +x[1], h(x[3]), +x[4]), end = new Date(y, +x[2] - 1, +x[1], h(x[5]), +x[6]);
+  if (now >= new Date(start - 15 * 60e3) && now <= new Date(+end + 45 * 60e3)) return 'now';
+  if (now.toDateString() === start.toDateString() && now < start) return 'today';
+  return '';
 }
 
 function flash(text, ok = true) {
@@ -40,7 +73,7 @@ async function act(path, body, okText) {
 }
 
 async function refresh() {
-  try { await api('/api/torneo'); } catch (e) { flash(e.message, false); }
+  try { await api('/api/torneo'); await tryRecover(); } catch (e) { flash(e.message, false); }
   render();
 }
 
@@ -157,9 +190,11 @@ function matchCard(m) {
   };
   const score = r ? (r.wo ? `W.O.<small>gana ${esc(pName(m[r.winner]))}</small>` : `${r.scoreA} - ${r.scoreB}<small>a ${m.target}</small>`) : `vs<small>a ${m.target} tantos</small>`;
   const badges = [r && r.zapato ? '<span class="badge-z">¡ZAPATO!</span>' : '', r && r.wo ? '<span class="badge-wo">W.O.</span>' : '', r && r.by === 'sala' ? '<span class="badge-live">jugada en línea</span>' : ''].join('');
-  const when = m.date || m.place ? `📅 ${esc(m.date || 'sin fecha')}${m.place ? ` · 📍 ${esc(m.place)}` : ''}` : '<span class="muted2">Sin programar</span>';
+  const live = liveState(m);
+  const when = (live === 'now' ? '<span class="badge-now">🟢 ¡Se juega ahora!</span> ' : live === 'today' ? '<span class="badge-today">Hoy</span> ' : '') +
+    (m.date || m.place ? `📅 ${esc(m.date || 'sin fecha')}${m.place ? ` · 📍 ${esc(m.place)}` : ''}` : '<span class="muted2">Sin programar</span>');
   const btns = [];
-  if (ready && !r) btns.push(`<button class="btn xs ok" data-play="${m.id}">Jugar en línea</button>`);
+  if (ready && !r) btns.push(`<button class="btn xs ${live === 'now' ? 'primary' : 'ok'}" data-play="${m.id}">${live === 'now' ? 'Entrar a la sala' : 'Jugar en línea'}</button>`);
   if (admin() && ready) btns.push(`<button class="btn xs lt" data-edit="${m.id}">${r ? 'Corregir' : 'Cargar resultado'}</button>`);
   if (admin()) btns.push(`<button class="btn xs lt" data-sched="${m.id}">Programar</button>`);
   if (admin() && r) btns.push(`<button class="btn xs lt" data-reopen="${m.id}">Reabrir</button>`);

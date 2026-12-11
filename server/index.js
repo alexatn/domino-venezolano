@@ -126,6 +126,14 @@ function openMatchRoom(m, meta) {
 
 server.listen(PORT, () => console.log(`Dominó venezolano escuchando en http://localhost:${PORT}`));
 
+/* En Render gratis el servidor se duerme tras 15 min sin visitas (y al dormirse pierde el disco).
+   Se visita a sí mismo cada 10 min por su dirección pública para mantenerse despierto. */
+if (process.env.RENDER_EXTERNAL_URL) {
+  const ping = () => fetch(`${process.env.RENDER_EXTERNAL_URL}/health`).catch(() => {});
+  setInterval(ping, 10 * 60 * 1000);
+  setTimeout(ping, 60 * 1000);
+}
+
 createStore()
   .then(async store => {
     const svc = new TournamentApi.TournamentService(store, { openRoom: openMatchRoom });
