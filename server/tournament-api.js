@@ -75,6 +75,15 @@ class TournamentService {
     // se acepta si es del mismo torneo y es más nueva; si el servidor viene del respaldo automático
     // (se reinició y no ha habido cambios), cualquier copia real de un navegador gana
     if (t && doc.name !== t.name) return false;
+    // la copia del admin de la misma versión solo devuelve la clave (si se había perdido)
+    if (t && doc.admin && (doc.rev || 0) === (t.rev || 0) && !t.fromSeed) {
+      if (t.admin && t.admin.hash === doc.admin.hash) return false;
+      t.admin = doc.admin;
+      t.log.push({ at: new Date().toISOString(), text: 'Se recuperó la clave del administrador desde su navegador' });
+      t.rev = (t.rev || 0) - 1;
+      await this.save(false);
+      return true;
+    }
     if (t && !(t.fromSeed && !doc.fromSeed) && (doc.rev || 0) <= (t.rev || 0)) return false;
     const contacts = new Map((t ? t.pairs : []).map(p => [p.id, p.contact]));
     const next = { ...doc, admin: doc.admin || (t && t.admin), sessions: t ? t.sessions : [] };

@@ -37,7 +37,8 @@ function keepSnap(s) {
 async function tryRecover() {
   for (const k of [SNAP_KEYS.true, SNAP_KEYS.false]) {
     const s = readSnap(k);
-    if (!s || s.rev <= ((T && T.rev) || 0)) continue;
+    const cur = (T && T.rev) || 0;
+    if (!s || s.rev < cur || (s.rev === cur && !(s.admin && T && !T.isAdmin))) continue;
     try {
       const r = await api('/api/torneo/recuperar', { snap: s });
       if (r.recovered) flash('El servidor se había reiniciado: se recuperó el torneo con la copia guardada en este navegador.');
