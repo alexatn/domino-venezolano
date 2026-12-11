@@ -519,3 +519,9 @@ body[data-theme="madera"] .emblem{opacity:.09}
 .who.t0{background:#1d4fa8}.who.t1{background:#a3121f}
 .who.mine{box-shadow:0 0 0 3px var(--yellow)}
 .who.taken:not(.mine){opacity:.45;cursor:not-allowed}
+
+/* Reacciones y frases rápidas del chat: en varias filas (antes se cortaban sin poder desplazarse) */
+.chat-react{flex-wrap:wrap;justify-content:center;gap:2px 6px;padding:6px 8px}
+.chat-react button{font-size:24px;padding:2px 4px;line-height:1.2}
+.chat-quick{flex-wrap:wrap;overflow-x:visible;overflow-y:auto;max-height:110px;padding:4px 10px 8px}
+.vp-phrases{max-height:220px;overflow-y:auto}
