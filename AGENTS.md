@@ -13,6 +13,15 @@
 - Domino: winning pair scores only the two opponents' pips. Tranque: detected right after the blocking tile; pairs sum their pips, lower pair scores the other pair's total; tie → nobody scores.
 - Capicúa is not Venezuelan: optional house rule (+25), off by default. Zapato announced, no extra points.
 
+## Tournament (`/torneo`) and persistence
+- League (round robin) + grand final: `server/tournament.js` (pure logic), `server/tournament-api.js` (HTTP API, saving), `public/torneo.*` (page).
+- Tournament rooms: players identify with "¿Quién eres?"; no bots; no autoplay (game pauses while someone is away); results saved only with the 4 registered players.
+- Storage: Postgres if `DATABASE_URL`, else file `data/store.json` (ephemeral on Render free). Recovery layers on startup/visit:
+  1. `server/seed-torneo.json` (pairs + drawn calendar; refresh it from the live API before every deploy, since deploys wipe the disk).
+  2. Encrypted copy in branch `respaldo` (`torneo.json`, AES-256-GCM keyed by `RENDER_SERVICE_ID`), uploaded every 10 min by the Windows scheduled task "Domino - respaldo del torneo" (`scripts/respaldo-local.js`, copy in `%LOCALAPPDATA%\domino-respaldo`). The GitHub Actions workflow `respaldo.yml` does the same but is disabled (account billing lock).
+  3. Signed snapshots kept in browsers (`localStorage`), sent back via `/api/torneo/recuperar`.
+- Server pings itself every 10 min (`RENDER_EXTERNAL_URL`) to avoid Render sleep.
+
 ## Commands
 - Tests: `npm test` (node:test; includes statistical shuffle checks and 3000 simulated matches).
 - Install: `npm install`
