@@ -1,0 +1,47 @@
+# Respaldo automático del torneo: cada 10 minutos descarga la copia cifrada del servidor y la guarda
+# en la rama `respaldo`. Si el servidor de Render se reinicia y pierde los datos, al arrancar la lee
+# desde ahí (aunque nadie abra la página). De paso, mantiene el servidor despierto.
+name: Respaldo del torneo
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: respaldo
+
+      - name: Descargar la copia cifrada y guardarla si es más nueva
+        run: |
+          if ! curl -sf -m 120 --retry 3 --retry-delay 20 https://domino-venezolano.onrender.com/api/torneo/cifrado -o nuevo.json; then
+            echo "El servidor no respondió; se intentará en 10 minutos"; exit 0
+          fi
+          if [ "$(jq -r '.fromSeed // false' nuevo.json)" = "true" ]; then
+            echo "El servidor está recién reiniciado (solo respaldo básico): no se pisa la copia buena"; exit 0
+          fi
+          new=$(jq -r '.rev // 0' nuevo.json)
+          old=$(jq -r '.rev // 0' torneo.json 2>/dev/null || echo 0)
+          echo "Versión en el servidor: $new · versión guardada: $old"
+          if [ ! -f torneo.json ] || [ "$new" -gt "$old" ]; then
+            mv nuevo.json torneo.json
+            git config user.name "respaldo-torneo"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add torneo.json
+            git commit -m "Respaldo del torneo (versión $new)"
+            git push
+          else
+            echo "Sin cambios"
+          fi
