@@ -113,10 +113,13 @@ io.on('connection', socket => {
    Sin bots; al terminar la partida con los 4 jugadores humanos, el resultado se guarda solo. */
 function openMatchRoom(m, meta) {
   const existing = m.room && rooms.get(m.room);
-  if (existing && existing.match && existing.match.id === m.id && existing.match.a === m.a && existing.match.b === m.b) return existing.code;
+  if (existing && existing.match && existing.match.id === m.id && existing.match.a === m.a && existing.match.b === m.b) {
+    if (existing.phase === 'lobby') { existing.match.carry = meta.carry || null; existing.broadcast(); }
+    return existing.code;
+  }
   const r = new Room(newCode(), rm => rooms.delete(rm.code));
   const pub = p => (p ? { name: p.name, p1: p.p1, p2: p.p2 } : null); // sin datos de contacto
-  r.match = { id: m.id, a: m.a, b: m.b, title: meta.title, pairA: pub(meta.pairA), pairB: pub(meta.pairB) };
+  r.match = { id: m.id, a: m.a, b: m.b, title: meta.title, pairA: pub(meta.pairA), pairB: pub(meta.pairB), carry: meta.carry || null };
   r.cfg.target = meta.target;
   r.onMatchEnd = (winnerTeam, scores) => tournament && tournament.fromRoom(m.id, m.a, m.b, winnerTeam, scores);
   r.emptyTimer = setTimeout(() => { if (!r.members.size) r.destroy(); }, 30 * 60 * 1000);

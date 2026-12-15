@@ -293,6 +293,19 @@ function setResult(t, id, { winner, scoreA, scoreB, wo }, by = 'admin') {
   return m;
 }
 
+/* Marcador con el que arranca una partida que empezó en la mesa física y se termina en línea. */
+function setCarry(t, id, { a, b }) {
+  const m = findMatch(t, id);
+  if (!m.a || !m.b) fail('Todavía no se sabe quiénes juegan esa partida');
+  if (m.result) fail('Esa partida ya tiene resultado (reábrela primero)');
+  const A = Number(a), B = Number(b), target = targetFor(t, id);
+  if (![A, B].every(x => Number.isInteger(x) && x >= 0 && x < target)) fail(`Los tantos deben ser números entre 0 y ${target - 1}`);
+  m.carry = A || B ? { a: A, b: B } : null;
+  m.room = null; // la próxima sala arranca con este marcador
+  addLog(t, m.carry ? `${matchTitle(t, id)}: se jugó en parte en la mesa; va "${pairName(t, m.a)}" ${A} – ${B} "${pairName(t, m.b)}" y continúa en línea` : `${matchTitle(t, id)}: se quitó el marcador presencial`);
+  return m;
+}
+
 function clearResult(t, id) {
   const m = findMatch(t, id);
   if (!m.result) return m;
@@ -409,7 +422,7 @@ function view(t, admin) {
 
 module.exports = {
   TError, MAX_PAIRS, DEFAULT_CFG, create, checkPassword, newSession, isAdmin, hashPassword,
-  register, editPair, removePair, generateLeague, resetLeague, rebuild, setResult, clearResult,
+  register, editPair, removePair, generateLeague, resetLeague, rebuild, setResult, clearResult, setCarry,
   schedule, scheduleRound, scheduleAll, defaultPlan, configure, view, standings, matchPoints, roundRobin,
   findMatch, matchTitle, targetFor, pairName, allMatches, leagueMatches, winnerOf,
 };

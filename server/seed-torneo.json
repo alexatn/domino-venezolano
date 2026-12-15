@@ -353,7 +353,14 @@
     "id": "P3",
     "a": "76ca3899ee50",
     "b": "5971b365cba9",
-    "result": null,
+    "result": {
+      "at": "2026-12-14T18:48:30.290Z",
+      "by": "sala",
+      "winner": "a",
+      "scoreA": 101,
+      "scoreB": 25,
+      "zapato": false
+    },
     "date": "Martes 15/12 · 3:00 a 4:15",
     "place": "En línea (cada uno desde su PC) o en la mesa",
     "room": null

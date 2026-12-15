@@ -271,6 +271,12 @@ class Room {
     if (this.match && !this.matchReady()) return 'Faltan jugadores: los 4 inscritos deben entrar y tocar su nombre en "¿Quién eres?"';
     if (this.seats.some(s => !s)) return 'Faltan jugadores: llena los 4 puestos (puedes agregar bots)';
     this.resetMatch();
+    // partida del torneo que empezó en la mesa física: se continúa con ese marcador
+    const c = this.match && this.match.carry;
+    if (c) {
+      this.scores = [c.a, c.b];
+      this.sys(`Se continúa la partida jugada en la mesa: va ${this.match.pairA.name} ${c.a} – ${c.b} ${this.match.pairB.name}`);
+    }
     this.sys('¡Empezó la partida!');
     this.startHand();
   }
@@ -541,7 +547,7 @@ class Room {
       nextHandIn: this.phase === 'handEnd' && this.nextAt ? Math.max(0, this.nextAt - now) : 0,
       reactions: REACTIONS,
       match: this.match ? {
-        title: this.match.title, pairA: this.match.pairA, pairB: this.match.pairB, ready: this.matchReady(),
+        title: this.match.title, pairA: this.match.pairA, pairB: this.match.pairB, ready: this.matchReady(), carry: this.match.carry || null,
         players: this.matchPlayers().map(p => {
           const c = this.claimer(p.key);
           return { ...p, taken: !!c, mine: !!c && c.pid === pid, online: !!c && c.connected };

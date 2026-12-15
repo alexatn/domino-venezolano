@@ -1211,6 +1211,7 @@ function renderLobby() {
     const A = V.match.pairA || {}, B = V.match.pairB || {};
     mb.innerHTML = `<div class="mb-title">🏆 ${e(V.match.title)} · a ${V.cfg.target} tantos</div>
       <span class="t0"><b>${e(A.name)}</b> (${e(A.p1)} y ${e(A.p2)})</span> vs <span class="t1"><b>${e(B.name)}</b> (${e(B.p1)} y ${e(B.p2)})</span>
+      ${V.match.carry ? `<div class="who-title">Continúa la partida de la mesa: va ${e(A.name)} <b>${V.match.carry.a}</b> – <b>${V.match.carry.b}</b> ${e(B.name)}</div>` : ''}
       <div class="who-title">¿Quién eres? Toca tu nombre</div>
       <div class="who-list">${V.match.players.map(p => `<button class="who ${p.key[0] === 'a' ? 't0' : 't1'} ${p.mine ? 'mine' : p.taken ? 'taken' : ''}" data-claim="${p.key}" ${p.taken && !p.mine && p.online ? 'disabled' : ''}>
         ${p.mine ? '✓ ' : ''}${e(p.name)}<small>${p.mine ? 'eres tú' : p.taken ? (p.online ? 'ya entró' : 'desconectado') : e(p.pair)}</small></button>`).join('')}</div>

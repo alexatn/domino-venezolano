@@ -364,3 +364,14 @@ test('copia cifrada para GitHub: solo el servidor la puede leer y no se puede al
   const tampered = { ...blob, data: Buffer.from(Buffer.from(blob.data, 'base64').map((x, i) => (i === 5 ? x ^ 1 : x))).toString('base64') };
   assert.equal(decryptDoc(tampered), null, 'si alguien la toca, se rechaza');
 });
+
+test('marcador presencial: se guarda en la partida y se valida', () => {
+  const t = mk(4);
+  T.generateLeague(t);
+  for (const m of T.leagueMatches(t)) T.setResult(t, m.id, { scoreA: 100, scoreB: 10 });
+  T.setCarry(t, 'FINAL', { a: 118, b: 86 });
+  assert.deepEqual(T.findMatch(t, 'FINAL').carry, { a: 118, b: 86 });
+  assert.throws(() => T.setCarry(t, 'FINAL', { a: 200, b: 0 }), /entre 0 y 199/);
+  T.setResult(t, 'FINAL', { scoreA: 203, scoreB: 150 });
+  assert.throws(() => T.setCarry(t, 'FINAL', { a: 1, b: 1 }), /ya tiene resultado/);
+});

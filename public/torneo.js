@@ -190,7 +190,8 @@ function matchCard(m) {
     const pts = m.points ? m.points[s] : null;
     return `<div class="side ${cls} ${won ? 'win' : ''}"><b>${esc(pName(m[s]))}</b><small>${esc(pPlayers(m[s]))}</small>${pts != null ? `<span class="pts-earned">+${pts} pts</span>` : ''}</div>`;
   };
-  const score = r ? (r.wo ? `W.O.<small>gana ${esc(pName(m[r.winner]))}</small>` : `${r.scoreA} - ${r.scoreB}<small>a ${m.target}</small>`) : `vs<small>a ${m.target} tantos</small>`;
+  const score = r ? (r.wo ? `W.O.<small>gana ${esc(pName(m[r.winner]))}</small>` : `${r.scoreA} - ${r.scoreB}<small>a ${m.target}</small>`)
+    : m.carry ? `${m.carry.a} - ${m.carry.b}<small>va así (mesa) · a ${m.target}</small>` : `vs<small>a ${m.target} tantos</small>`;
   const badges = [r && r.zapato ? '<span class="badge-z">¡ZAPATO!</span>' : '', r && r.wo ? '<span class="badge-wo">W.O.</span>' : '', r && r.by === 'sala' ? '<span class="badge-live">jugada en línea</span>' : ''].join('');
   const live = liveState(m);
   const when = (live === 'now' ? '<span class="badge-now">🟢 ¡Se juega ahora!</span> ' : live === 'today' ? '<span class="badge-today">Hoy</span> '
@@ -199,6 +200,7 @@ function matchCard(m) {
   const btns = [];
   if (ready && !r) btns.push(`<button class="btn xs ${live === 'now' || live === 'late' ? 'primary' : 'ok'}" data-play="${m.id}">${live === 'now' || live === 'late' ? 'Entrar a la sala' : 'Jugar en línea'}</button>`);
   if (admin() && ready) btns.push(`<button class="btn xs lt" data-edit="${m.id}">${r ? 'Corregir' : 'Cargar resultado'}</button>`);
+  if (admin() && ready && !r) btns.push(`<button class="btn xs lt" data-carry="${m.id}">${m.carry ? 'Cambiar marcador de la mesa' : 'Empezó en la mesa'}</button>`);
   if (admin()) btns.push(`<button class="btn xs lt" data-sched="${m.id}">Programar</button>`);
   if (admin() && r) btns.push(`<button class="btn xs lt" data-reopen="${m.id}">Reabrir</button>`);
   let form = '';
@@ -210,6 +212,12 @@ function matchCard(m) {
       <button type="button" class="btn xs lt" data-wo="a">W.O. gana ${esc(pName(m.a))}</button>
       <button type="button" class="btn xs lt" data-wo="b">W.O. gana ${esc(pName(m.b))}</button>
       <button type="button" class="btn xs lt" data-cancel>Cancelar</button></form>`;
+  } else if (editing === `c:${m.id}`) {
+    form = `<form class="mini-form" data-carryform="${m.id}">
+      <span>Va en la mesa:</span><input name="a" type="number" min="0" max="${m.target - 1}" placeholder="${esc(pName(m.a))}" value="${m.carry ? m.carry.a : ''}">
+      <span>-</span><input name="b" type="number" min="0" max="${m.target - 1}" placeholder="${esc(pName(m.b))}" value="${m.carry ? m.carry.b : ''}">
+      <button class="btn xs primary">Guardar y continuar en línea</button><button type="button" class="btn xs lt" data-cancel>Cancelar</button>
+      <span class="muted2">Al entrar a la sala, la partida arranca con este marcador.</span></form>`;
   } else if (editing === `s:${m.id}`) {
     form = `<form class="mini-form" data-schedform="${m.id}">
       <input class="wide" name="date" maxlength="40" placeholder="Fecha y hora (ej: martes 15/12 12:30)" value="${esc(m.date)}">
@@ -356,6 +364,7 @@ function bind() {
     if (d.cancel !== undefined) { editing = null; return render(); }
     if (d.edit) { editing = `r:${d.edit}`; return render(); }
     if (d.sched) { editing = `s:${d.sched}`; return render(); }
+    if (d.carry) { editing = `c:${d.carry}`; return render(); }
     if (d.schedround) { editing = `j:${d.schedround}`; return render(); }
     if (d.editpair) { editing = `p:${d.editpair}`; return render(); }
     if (d.reopen && confirm('¿Reabrir esta partida? Se borra su resultado.')) return act('/api/torneo/admin/reabrir', { id: d.reopen }, 'Partida reabierta');
@@ -374,6 +383,7 @@ function bind() {
   view.onsubmit = e => {
     const f = e.target, d = f.dataset;
     if (d.result) { e.preventDefault(); const x = formData(f); return act('/api/torneo/admin/resultado', { id: d.result, scoreA: +x.scoreA, scoreB: +x.scoreB }, 'Resultado guardado'); }
+    if (d.carryform) { e.preventDefault(); const x = formData(f); return act('/api/torneo/admin/marcador', { id: d.carryform, a: +x.a || 0, b: +x.b || 0 }, 'Marcador guardado: la sala arrancará así'); }
     if (d.schedform) { e.preventDefault(); return act('/api/torneo/admin/fecha', { id: d.schedform, ...formData(f) }, 'Partida programada'); }
     if (d.roundform) { e.preventDefault(); return act('/api/torneo/admin/jornada', { n: +d.roundform, ...formData(f) }, 'Jornada programada'); }
     if (d.pairform) { e.preventDefault(); return act('/api/torneo/admin/pareja/editar', { id: d.pairform, ...formData(f) }, 'Pareja actualizada'); }

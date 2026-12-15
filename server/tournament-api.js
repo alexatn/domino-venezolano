@@ -235,7 +235,7 @@ async function handle(svc, req, res, pathname) {
       if (!m.a || !m.b) throw new T.TError('Esa partida todavía no tiene las dos parejas');
       if (m.result) throw new T.TError('Esa partida ya se jugó');
       const code = svc.openRoom(m, {
-        title: `${t.name} · ${T.matchTitle(t, m.id)}`, target: T.targetFor(t, m.id),
+        title: `${t.name} · ${T.matchTitle(t, m.id)}`, target: T.targetFor(t, m.id), carry: m.carry || null,
         pairA: t.pairs.find(p => p.id === m.a), pairB: t.pairs.find(p => p.id === m.b),
       });
       if (m.room !== code) { m.room = code; await svc.save(); }
@@ -258,6 +258,7 @@ async function handle(svc, req, res, pathname) {
       case '/api/torneo/admin/fecha': T.schedule(t, String(body.id), body); break;
       case '/api/torneo/admin/jornada': T.scheduleRound(t, body.n, body); break;
       case '/api/torneo/admin/horario': T.scheduleAll(t, body); break;
+      case '/api/torneo/admin/marcador': T.setCarry(t, String(body.id), body); break;
       case '/api/torneo/admin/clave':
         if (String(body.password || '').length < 6) throw new T.TError('La clave debe tener al menos 6 caracteres');
         t.admin = T.hashPassword(body.password); t.sessions = []; break;

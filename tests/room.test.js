@@ -170,3 +170,15 @@ test('partida del torneo: si un jugador se desconecta o tarda, la partida espera
   assert.equal(saved, 0);
   room.destroy();
 });
+
+test('partida del torneo que empezó en la mesa: la sala arranca con ese marcador', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const room = new Room('CARR', () => {});
+  room.match = { id: 'FINAL', a: 'A', b: 'B', title: 'Gran final', pairA: { name: 'Todas Mientes', p1: 'Antonio', p2: 'Edder' }, pairB: { name: 'Team Las Malas', p1: 'Lorena', p2: 'Yuri' }, carry: { a: 118, b: 86 } };
+  room.cfg.target = 200;
+  ['Antonio', 'Lorena', 'Edder', 'Yuri'].forEach(n => room.join(fakeSocket(n), n, n));
+  assert.equal(room.view('Antonio').match.carry.a, 118);
+  assert.equal(room.start('Antonio'), undefined);
+  assert.deepEqual(room.scores, [118, 86]);
+  room.destroy();
+});
